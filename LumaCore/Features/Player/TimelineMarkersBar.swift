@@ -19,7 +19,7 @@ struct TimelineMarkersBar: View {
 
                 ForEach(annotations) { annotation in
                     Capsule()
-                        .fill(Color.accentColor.opacity(0.92))
+                        .fill(annotation.kind.stripeColor.opacity(0.92))
                         .frame(width: 3, height: 11)
                         .offset(x: width * fraction(annotation.timeSeconds, duration: d) - 1.5)
                 }

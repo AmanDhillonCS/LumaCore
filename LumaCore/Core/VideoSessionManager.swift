@@ -128,12 +128,12 @@ final class VideoSessionManager: ObservableObject {
         }
     }
 
-    func addAnnotationAtCurrentTime(label raw: String) {
+    func addAnnotationAtCurrentTime(label raw: String, kind: TimelineMarkerKind) {
         guard player != nil else { return }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        let label = trimmed.isEmpty ? "Marker" : trimmed
+        let label = trimmed.isEmpty ? kind.defaultLabel : trimmed
         var next = annotations
-        next.append(TimelineAnnotation(timeSeconds: currentTime, label: label))
+        next.append(TimelineAnnotation(timeSeconds: currentTime, label: label, kind: kind))
         next.sort { $0.timeSeconds < $1.timeSeconds }
         annotations = next
     }

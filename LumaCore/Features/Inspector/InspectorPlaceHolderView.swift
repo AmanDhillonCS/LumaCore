@@ -4,6 +4,7 @@ import AVFoundation
 struct InspectorPlaceholderView: View {
     @ObservedObject var session: VideoSessionManager
     @State private var markerLabel: String = ""
+    @State private var markerKind: TimelineMarkerKind = .bookmark
 
     var body: some View {
         ScrollView {
@@ -71,12 +72,20 @@ struct InspectorPlaceholderView: View {
                 Text("Markers")
                     .font(.headline)
 
+                Picker("Type", selection: $markerKind) {
+                    ForEach(TimelineMarkerKind.allCases) { kind in
+                        Text(kind.menuTitle).tag(kind)
+                    }
+                }
+                .pickerStyle(.menu)
+                .disabled(session.player == nil)
+
                 TextField("Label", text: $markerLabel)
                     .textFieldStyle(.roundedBorder)
                     .disabled(session.player == nil)
 
                 Button("Add at current time") {
-                    session.addAnnotationAtCurrentTime(label: markerLabel)
+                    session.addAnnotationAtCurrentTime(label: markerLabel, kind: markerKind)
                     markerLabel = ""
                 }
                 .disabled(session.player == nil)
@@ -88,6 +97,11 @@ struct InspectorPlaceholderView: View {
                 } else {
                     ForEach(session.annotations) { annotation in
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Circle()
+                                .fill(annotation.kind.stripeColor)
+                                .frame(width: 8, height: 8)
+                                .accessibilityHidden(true)
+
                             Button {
                                 session.seek(toAnnotation: annotation)
                             } label: {

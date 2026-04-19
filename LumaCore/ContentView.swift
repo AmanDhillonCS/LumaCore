@@ -1,21 +1,35 @@
-//
-//  ContentView.swift
-//  LumaCore
-//
-//  Created by Aman Dhillon on 2026-04-03.
-//
-
 import SwiftUI
 
 struct ContentView: View {
+    @StateObject private var session = VideoSessionManager()
+
     var body: some View {
-        VStack {
-            Image(systemName: "globe")
-                .imageScale(.large)
-                .foregroundStyle(.tint)
-            Text("Hello, world!")
+        HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                Group {
+                    if let player = session.player {
+                        VideoPlayerContainerView(player: player)
+                        PlaybackControlsView(session: session)
+                    } else {
+                        EmptyPlayerView(session: session)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                Divider()
+
+                if !session.thumbnails.isEmpty {
+                    ThumbnailStripView(thumbnails: session.thumbnails)
+                        .frame(height: 130)
+                        .background(.background)
+                }
+            }
+
+            Divider()
+
+            InspectorPlaceholderView(session: session)
         }
-        .padding()
+        .frame(minWidth: 1100, minHeight: 700)
     }
 }
 

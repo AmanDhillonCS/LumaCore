@@ -1,0 +1,271 @@
+//
+//  VideoSessionManager.swift
+//  LumaCore
+//
+//  Created by Aman Dhillon on 2026-04-03.
+//
+
+import Foundation
+import AVFoundation
+import Combine
+import AppKit
+
+@MainActor
+final class VideoSessionManager: ObservableObject {
+    @Published var selectedVideoURL: URL? = nil
+    @Published var asset: AVAsset? = nil
+    @Published var player: AVPlayer? = nil
+    @Published var isPlaying: Bool = false
+    @Published var currentTime: Double = 0
+    @Published var duration: Double = 0
+    @Published var fileInfo: VideoFileInfo? = nil
+    @Published var tracks: [TrackInfo] = []
+    @Published var thumbnails: [ThumbnailItem] = []
+    @Published var errorMessage: String? = nil
+    @Published var isScrubbing: Bool = false
+    
+    func loadVideo(from url: URL) {
+        selectedVideoURL = url
+        fileInfo = nil
+        tracks = []
+        errorMessage = nil
+        asset = nil
+        player = nil
+        
+        Task {
+            let didAccess = url.startAccessingSecurityScopedResource()
+            defer {
+                if didAccess {
+                    url.stopAccessingSecurityScopedResource()
+                }
+            }
+            let asset = AVURLAsset(url: url)
+            let playerItem = AVPlayerItem(asset: asset)
+            let player = AVPlayer(playerItem: playerItem)
+            self.asset = asset
+            self.player = player
+            let duration = try? await asset.load(.duration)
+            self.duration = CMTimeGetSeconds(duration ?? .zero)
+            let interval = CMTime(seconds: 0.5, preferredTimescale: 600)
+            
+            player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
+                let seconds = CMTimeGetSeconds(time)
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                          if !self.isScrubbing {
+                              self.currentTime = seconds
+                          }
+                }
+            }
+            
+            await loadMetadata(from: asset, url: url)
+            await loadTracks(from: asset)
+            await loadThumbnails(from: asset)
+        }
+    }
+    
+    func togglePlayPause() {
+        guard let player else { return }
+
+        if isPlaying {
+            player.pause()
+        } else {
+            player.play()
+        }
+
+        isPlaying.toggle()
+    }
+    
+    func seek(to seconds: Double) {
+        guard let player else { return }
+
+        let time = CMTime(seconds: seconds, preferredTimescale: 600)
+        player.seek(to: time)
+    }
+    
+    private func loadMetadata(from asset: AVAsset, url: URL) async {
+        do {
+            let duration = try await asset.load(.duration)
+            let videoTracks = try await asset.loadTracks(withMediaType: .video)
+            
+            guard let firstVideoTrack = videoTracks.first else {
+                errorMessage = "No video track found"
+                return
+            }
+            
+            let naturalSize = try await firstVideoTrack.load(.naturalSize)
+            let frameRate = try await firstVideoTrack.load(.nominalFrameRate)
+            
+            let codecText = await extractCodecName(from: firstVideoTrack)
+            
+            let seconds = CMTimeGetSeconds(duration)
+            let durationText = formatDuration(seconds)
+            let resolutionText = "\(Int(naturalSize.width)) × \(Int(naturalSize.height))"
+            let fpsText = frameRate > 0 ? String(format: "%.2f fps", frameRate) : "—"
+            
+            fileInfo = VideoFileInfo(
+                fileName: url.lastPathComponent,
+                durationText: durationText,
+                resolutionText: resolutionText,
+                fpsText: fpsText,
+                codecText: codecText
+            )
+            
+        } catch {
+            errorMessage = "Failed to load video metadata: \(error.localizedDescription)"
+        }
+    }
+    
+    private func loadTracks(from asset: AVAsset) async {
+        var loadedTracks: [TrackInfo] = []
+        
+        do {
+            let videoTracks = try await asset.loadTracks(withMediaType: .video)
+            let audioTracks = try await asset.loadTracks(withMediaType: .audio)
+            let subtitleTracks = try await asset.loadTracks(withMediaType: .subtitle)
+            let textTracks = try await asset.loadTracks(withMediaType: .text)
+            
+            for track in videoTracks {
+                let naturalSize = try await track.load(.naturalSize)
+                let frameRate = try await track.load(.nominalFrameRate)
+                let codec = await extractCodecName(from: track)
+                
+                let description = "\(codec) • \(Int(naturalSize.width))×\(Int(naturalSize.height)) • \(String(format: "%.2f", frameRate)) fps"
+                loadedTracks.append(TrackInfo(type: "Video", description: description))
+            }
+            
+            for track in audioTracks {
+                let language = await extractLanguage(from: track)
+                loadedTracks.append(TrackInfo(type: "Audio", description: language))
+            }
+            
+            for track in subtitleTracks {
+                let language = await extractLanguage(from: track)
+                loadedTracks.append(TrackInfo(type: "Subtitle", description: language))
+            }
+            
+            for track in textTracks {
+                let language = await extractLanguage(from: track)
+                loadedTracks.append(TrackInfo(type: "Text", description: language))
+            }
+            
+            tracks = loadedTracks
+        } catch {
+            errorMessage = "Failed to load track information: \(error.localizedDescription)"
+        }
+        
+    }
+    
+    private func loadThumbnails(from asset: AVAsset) async {
+        do {
+            let duration = try await asset.load(.duration)
+            let totalSeconds = CMTimeGetSeconds(duration)
+            
+            guard totalSeconds.isFinite, totalSeconds > 0 else {
+                return
+            }
+            
+            let generator = AVAssetImageGenerator(asset: asset)
+            generator.appliesPreferredTrackTransform = true
+            
+            let thumbnailCount = 6
+            var generated: [ThumbnailItem] = []
+
+     
+            for index in 0..<thumbnailCount {
+                let progress = Double(index) / Double(thumbnailCount - 1)
+                let seconds = totalSeconds * progress
+                let time = CMTime(seconds: seconds, preferredTimescale: 600)
+
+                if let image = await generateImage(generator: generator, time: time) {
+                    let item = ThumbnailItem(
+                        timeText: formatDuration(seconds),
+                        image: image
+                    )
+                    generated.append(item)
+                }
+            }
+
+            thumbnails = generated
+        } catch {
+            errorMessage = "Failed to generate thumbnails: \(error.localizedDescription)"
+        }
+    }
+    
+    private func generateImage(
+        generator: AVAssetImageGenerator,
+        time: CMTime
+    ) async -> NSImage? {
+        
+        await withCheckedContinuation { continuation in
+            generator.generateCGImageAsynchronously(for: time) { cgImage, _, error in
+                
+                if let cgImage {
+                    let nsImage = NSImage(cgImage: cgImage, size: .zero)
+                    continuation.resume(returning: nsImage)
+                } else {
+                    continuation.resume(returning: nil)
+                }
+            }
+        }
+    }
+    
+    private func extractLanguage(from track: AVAssetTrack) async -> String {
+        if let languageCode = try? await track.load(.languageCode) {
+            return languageCode
+        }
+        
+        if let extendedLanguageTag = try? await track.load(.extendedLanguageTag) {
+            return extendedLanguageTag
+        }
+        
+        return "Unknown"
+    }
+    
+    private func extractCodecName(from track: AVAssetTrack) async -> String {
+        guard let formatDescriptions = try? await track.load(.formatDescriptions),
+              let formatDescription = formatDescriptions.first else {
+            return "Unknown"
+        }
+        
+        let description = formatDescription
+        let mediaSubType = CMFormatDescriptionGetMediaSubType(description)
+        
+        switch mediaSubType {
+        case kCMVideoCodecType_H264:
+            return "H.264"
+        case kCMVideoCodecType_HEVC:
+            return "HEVC"
+        case kCMVideoCodecType_AppleProRes422:
+            return "Apple ProRes 422"
+        case kCMVideoCodecType_AppleProRes4444:
+            return "Apple ProRes 4444"
+        case kCMVideoCodecType_JPEG:
+            return "JPEG"
+        default:
+            return fourCharCodeToString(mediaSubType)
+        }
+    }
+    
+    private func fourCharCodeToString(_ code: FourCharCode) -> String {
+        let characters: [CChar] = [
+            CChar((code >> 24) & 0xff),
+            CChar((code >> 16) & 0xff),
+            CChar((code >> 8) & 0xff),
+            CChar(code & 0xff),
+            0
+        ]
+        
+        return String(cString: characters)
+    }
+    
+    private func formatDuration(_ seconds: Double) -> String {
+        guard seconds.isFinite else { return "—" }
+        
+        let totalSeconds = Int(seconds)
+        let minutes = totalSeconds / 60
+        let remainingSeconds = totalSeconds % 60
+        
+        return String(format: "%02d:%02d", minutes, remainingSeconds)
+    }
+}

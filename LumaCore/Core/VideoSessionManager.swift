@@ -21,6 +21,7 @@ final class VideoSessionManager: ObservableObject {
     @Published var fileInfo: VideoFileInfo? = nil
     @Published var tracks: [TrackInfo] = []
     @Published var thumbnails: [ThumbnailItem] = []
+    @Published private(set) var annotations: [TimelineAnnotation] = []
     @Published var errorMessage: String? = nil
     @Published var isScrubbing: Bool = false
     @Published private(set) var playbackDiagnostics: PlaybackDiagnosticsSnapshot?
@@ -35,6 +36,7 @@ final class VideoSessionManager: ObservableObject {
         selectedVideoURL = url
         fileInfo = nil
         tracks = []
+        annotations = []
         errorMessage = nil
         asset = nil
         player = nil
@@ -124,6 +126,24 @@ final class VideoSessionManager: ObservableObject {
                 }
             }
         }
+    }
+
+    func addAnnotationAtCurrentTime(label raw: String) {
+        guard player != nil else { return }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let label = trimmed.isEmpty ? "Marker" : trimmed
+        var next = annotations
+        next.append(TimelineAnnotation(timeSeconds: currentTime, label: label))
+        next.sort { $0.timeSeconds < $1.timeSeconds }
+        annotations = next
+    }
+
+    func removeAnnotation(id: UUID) {
+        annotations.removeAll { $0.id == id }
+    }
+
+    func seek(toAnnotation annotation: TimelineAnnotation) {
+        seek(to: annotation.timeSeconds)
     }
 
     /// Seeks relative to `currentTime`, clamped to at least zero and to `duration` when it is known and positive.

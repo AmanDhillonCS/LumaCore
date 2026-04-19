@@ -3,6 +3,7 @@ import AVFoundation
 
 struct InspectorPlaceholderView: View {
     @ObservedObject var session: VideoSessionManager
+    @State private var markerLabel: String = ""
 
     var body: some View {
         ScrollView {
@@ -62,6 +63,59 @@ struct InspectorPlaceholderView: View {
                     Text("Load a video to see live playback diagnostics.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                }
+
+                Divider()
+                    .padding(.vertical, 4)
+
+                Text("Markers")
+                    .font(.headline)
+
+                TextField("Label", text: $markerLabel)
+                    .textFieldStyle(.roundedBorder)
+                    .disabled(session.player == nil)
+
+                Button("Add at current time") {
+                    session.addAnnotationAtCurrentTime(label: markerLabel)
+                    markerLabel = ""
+                }
+                .disabled(session.player == nil)
+
+                if session.annotations.isEmpty {
+                    Text("No markers yet.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(session.annotations) { annotation in
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Button {
+                                session.seek(toAnnotation: annotation)
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Text(PlaybackTimeFormatter.controlBarString(forSeconds: annotation.timeSeconds))
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundStyle(.secondary)
+                                    Text(annotation.label)
+                                        .font(.caption)
+                                        .lineLimit(2)
+                                        .multilineTextAlignment(.leading)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .buttonStyle(.plain)
+
+                            Button {
+                                session.removeAnnotation(id: annotation.id)
+                            } label: {
+                                Image(systemName: "trash")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.borderless)
+                            .help("Remove marker")
+                        }
+                        .padding(.vertical, 2)
+                    }
                 }
 
                 Divider()

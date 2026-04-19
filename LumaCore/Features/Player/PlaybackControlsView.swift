@@ -21,13 +21,12 @@ struct PlaybackControlsView: View {
                 value: $sliderValue,
                 in: 0...sliderUpperBound,
                 onEditingChanged: { editing in
-                    isDragging = editing
-                    session.isScrubbing = editing
-
                     if editing {
-                        sliderValue = session.currentTime
+                        isDragging = true
+                        session.isScrubbing = true
                     } else {
-                        session.seek(to: sliderValue)
+                        isDragging = false
+                        session.endScrubbing(at: sliderValue)
                     }
                 }
             )
@@ -64,8 +63,13 @@ struct PlaybackControlsView: View {
             .disabled(!hasMedia)
         }
         .padding()
+        .onChange(of: sliderValue) { _, newValue in
+            if isDragging {
+                session.previewScrubDuringDrag(to: newValue)
+            }
+        }
         .onChange(of: session.currentTime) { _, newValue in
-            if !isDragging {
+            if !session.isScrubbing {
                 sliderValue = newValue
             }
         }

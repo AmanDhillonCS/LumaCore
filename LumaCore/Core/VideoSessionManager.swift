@@ -26,9 +26,12 @@ final class VideoSessionManager: ObservableObject {
     @Published private(set) var playbackDiagnostics: PlaybackDiagnosticsSnapshot?
 
     private var diagnosticsCancellable: AnyCancellable?
+    /// Throttles live preview seeks while the user drags the timeline slider.
+    private var lastPreviewScrubMono: TimeInterval = 0
 
     func loadVideo(from url: URL) {
         stopPlaybackDiagnosticsUpdates()
+        lastPreviewScrubMono = 0
         selectedVideoURL = url
         fileInfo = nil
         tracks = []
@@ -86,6 +89,41 @@ final class VideoSessionManager: ObservableObject {
 
         let time = CMTime(seconds: seconds, preferredTimescale: 600)
         player.seek(to: time)
+    }
+
+    /// Coarse, throttled seeks while the slider is dragged so picture roughly follows the thumb.
+    func previewScrubDuringDrag(to seconds: Double) {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - lastPreviewScrubMono >= 0.1 else { return }
+        lastPreviewScrubMono = now
+
+        guard let player, isScrubbing else { return }
+
+        let time = CMTime(seconds: seconds, preferredTimescale: 600)
+        let loose = CMTime(seconds: 2, preferredTimescale: 1)
+        player.seek(to: time, toleranceBefore: loose, toleranceAfter: loose)
+    }
+
+    /// Ends a scrub: keep `isScrubbing` true until the seek finishes so the playhead observer does not fight the slider.
+    func endScrubbing(at seconds: Double) {
+        guard let player else {
+            isScrubbing = false
+            return
+        }
+
+        let time = CMTime(seconds: seconds, preferredTimescale: 600)
+        let tolerance = CMTime(seconds: 0.05, preferredTimescale: 600)
+        player.seek(to: time, toleranceBefore: tolerance, toleranceAfter: tolerance) { [weak self] finished in
+            Task { @MainActor in
+                guard let self else { return }
+                self.isScrubbing = false
+                if finished {
+                    self.currentTime = CMTimeGetSeconds(time)
+                } else if let item = self.player?.currentItem {
+                    self.currentTime = CMTimeGetSeconds(item.currentTime())
+                }
+            }
+        }
     }
 
     /// Seeks relative to `currentTime`, clamped to at least zero and to `duration` when it is known and positive.

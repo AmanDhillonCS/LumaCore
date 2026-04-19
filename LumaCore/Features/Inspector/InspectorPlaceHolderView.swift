@@ -30,6 +30,43 @@ struct InspectorPlaceholderView: View {
                 Divider()
                     .padding(.vertical, 4)
 
+                Text("Playback")
+                    .font(.headline)
+
+                if let diag = session.playbackDiagnostics {
+                    LabeledContent("Item status") {
+                        Text(diag.itemStatusDescription)
+                            .multilineTextAlignment(.trailing)
+                    }
+                    if let failure = diag.failureDescription {
+                        LabeledContent("Item error") {
+                            Text(failure)
+                                .foregroundStyle(.red)
+                                .font(.caption)
+                                .multilineTextAlignment(.trailing)
+                        }
+                    }
+                    LabeledContent("Likely to keep up") {
+                        Text(diag.isPlaybackLikelyToKeepUp ? "Yes" : "No")
+                            .foregroundStyle(diag.isPlaybackLikelyToKeepUp ? Color.primary : Color.orange)
+                    }
+                    LabeledContent("Buffer empty") {
+                        Text(diag.isPlaybackBufferEmpty ? "Yes" : "No")
+                            .foregroundStyle(diag.isPlaybackBufferEmpty ? Color.orange : Color.primary)
+                    }
+                    LabeledContent("Buffered ahead") {
+                        Text(String(format: "%.1f s", diag.bufferAheadSeconds))
+                            .monospacedDigit()
+                    }
+                } else {
+                    Text("Load a video to see live playback diagnostics.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Divider()
+                    .padding(.vertical, 4)
+
                 Text("Tracks")
                     .font(.headline)
 

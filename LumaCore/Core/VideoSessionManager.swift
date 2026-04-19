@@ -23,8 +23,12 @@ final class VideoSessionManager: ObservableObject {
     @Published var thumbnails: [ThumbnailItem] = []
     @Published var errorMessage: String? = nil
     @Published var isScrubbing: Bool = false
-    
+    @Published private(set) var playbackDiagnostics: PlaybackDiagnosticsSnapshot?
+
+    private var diagnosticsCancellable: AnyCancellable?
+
     func loadVideo(from url: URL) {
+        stopPlaybackDiagnosticsUpdates()
         selectedVideoURL = url
         fileInfo = nil
         tracks = []
@@ -61,6 +65,8 @@ final class VideoSessionManager: ObservableObject {
             await loadMetadata(from: asset, url: url)
             await loadTracks(from: asset)
             await loadThumbnails(from: asset)
+
+            startPlaybackDiagnosticsUpdates()
         }
     }
     
@@ -278,5 +284,72 @@ final class VideoSessionManager: ObservableObject {
         let remainingSeconds = totalSeconds % 60
         
         return String(format: "%02d:%02d", minutes, remainingSeconds)
+    }
+
+    private func startPlaybackDiagnosticsUpdates() {
+        stopPlaybackDiagnosticsUpdates()
+        refreshPlaybackDiagnostics()
+        diagnosticsCancellable = Timer.publish(every: 0.45, on: .main, in: .common)
+            .autoconnect()
+            .sink { [weak self] _ in
+                self?.refreshPlaybackDiagnostics()
+            }
+    }
+
+    private func stopPlaybackDiagnosticsUpdates() {
+        diagnosticsCancellable?.cancel()
+        diagnosticsCancellable = nil
+        playbackDiagnostics = nil
+    }
+
+    private func refreshPlaybackDiagnostics() {
+        guard let item = player?.currentItem else {
+            playbackDiagnostics = nil
+            return
+        }
+
+        let statusText: String
+        switch item.status {
+        case .unknown:
+            statusText = "Unknown"
+        case .readyToPlay:
+            statusText = "Ready to play"
+        case .failed:
+            statusText = "Failed"
+        @unknown default:
+            statusText = "Other"
+        }
+
+        let failure = item.error?.localizedDescription
+        let ahead = bufferAheadSeconds(for: item, playhead: currentTime)
+
+        let snapshot = PlaybackDiagnosticsSnapshot(
+            itemStatusDescription: statusText,
+            failureDescription: failure,
+            isPlaybackLikelyToKeepUp: item.isPlaybackLikelyToKeepUp,
+            isPlaybackBufferEmpty: item.isPlaybackBufferEmpty,
+            bufferAheadSeconds: ahead
+        )
+
+        if snapshot != playbackDiagnostics {
+            playbackDiagnostics = snapshot
+        }
+    }
+
+    /// Approximate contiguous buffered duration ahead of `playhead` seconds.
+    private func bufferAheadSeconds(for item: AVPlayerItem, playhead: Double) -> Double {
+        let ranges = item.loadedTimeRanges
+        guard !ranges.isEmpty else { return 0 }
+
+        var best: Double = 0
+        for value in ranges {
+            let tr = value.timeRangeValue
+            let start = CMTimeGetSeconds(tr.start)
+            let end = start + CMTimeGetSeconds(tr.duration)
+            if playhead + 0.02 >= start, playhead < end + 0.02 {
+                best = max(best, end - playhead)
+            }
+        }
+        return max(0, best)
     }
 }

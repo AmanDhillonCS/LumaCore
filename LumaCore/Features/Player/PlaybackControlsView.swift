@@ -17,6 +17,16 @@ struct PlaybackControlsView: View {
 
     var body: some View {
         VStack(spacing: 8) {
+            TimelineMarkersBar(
+                duration: session.duration,
+                playhead: isDragging ? sliderValue : session.currentTime,
+                annotations: session.annotations,
+                enabled: hasMedia && session.duration > 0
+            ) { seconds in
+                sliderValue = seconds
+                session.seek(to: seconds)
+            }
+
             Slider(
                 value: $sliderValue,
                 in: 0...sliderUpperBound,

@@ -82,6 +82,17 @@ final class VideoSessionManager: ObservableObject {
         let time = CMTime(seconds: seconds, preferredTimescale: 600)
         player.seek(to: time)
     }
+
+    /// Seeks relative to `currentTime`, clamped to at least zero and to `duration` when it is known and positive.
+    func skip(by seconds: Double) {
+        guard player != nil else { return }
+        var target = currentTime + seconds
+        target = max(0, target)
+        if duration > 0, duration.isFinite {
+            target = min(duration, target)
+        }
+        seek(to: target)
+    }
     
     private func loadMetadata(from asset: AVAsset, url: URL) async {
         do {

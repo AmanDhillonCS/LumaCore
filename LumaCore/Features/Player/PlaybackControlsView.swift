@@ -6,11 +6,20 @@ struct PlaybackControlsView: View {
     @State private var sliderValue: Double = 0
     @State private var isDragging = false
 
+    private var hasMedia: Bool { session.player != nil }
+
+    private var sliderUpperBound: Double {
+        if session.duration > 0, session.duration.isFinite {
+            return session.duration
+        }
+        return max(sliderValue, 1)
+    }
+
     var body: some View {
         VStack(spacing: 8) {
             Slider(
                 value: $sliderValue,
-                in: 0...(session.duration > 0 ? session.duration : 1),
+                in: 0...sliderUpperBound,
                 onEditingChanged: { editing in
                     isDragging = editing
                     session.isScrubbing = editing
@@ -22,20 +31,37 @@ struct PlaybackControlsView: View {
                     }
                 }
             )
+            .disabled(!hasMedia)
 
-            HStack {
+            HStack(spacing: 12) {
+                Button {
+                    session.skip(by: -10)
+                } label: {
+                    Image(systemName: "gobackward.10")
+                }
+                .help("Back 10 seconds")
+
                 Button {
                     session.togglePlayPause()
                 } label: {
                     Image(systemName: session.isPlaying ? "pause.fill" : "play.fill")
                 }
+                .help(session.isPlaying ? "Pause" : "Play")
 
-                Text("\(format(isDragging ? sliderValue : session.currentTime)) / \(format(session.duration))")
-                    .font(.caption)
+                Button {
+                    session.skip(by: 10)
+                } label: {
+                    Image(systemName: "goforward.10")
+                }
+                .help("Forward 10 seconds")
+
+                Text(timeLabel)
+                    .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
 
                 Spacer()
             }
+            .disabled(!hasMedia)
         }
         .padding()
         .onChange(of: session.currentTime) { _, newValue in
@@ -43,14 +69,24 @@ struct PlaybackControlsView: View {
                 sliderValue = newValue
             }
         }
+        .onChange(of: session.player) { _, _ in
+            sliderValue = session.currentTime
+        }
         .onAppear {
             sliderValue = session.currentTime
         }
     }
 
-    private func format(_ seconds: Double) -> String {
-        guard seconds.isFinite else { return "--:--" }
-        let total = Int(seconds)
-        return String(format: "%02d:%02d", total / 60, total % 60)
+    private var timeLabel: String {
+        let current = isDragging ? sliderValue : session.currentTime
+        let a = PlaybackTimeFormatter.controlBarString(forSeconds: current)
+        if hasMedia, session.duration > 0, session.duration.isFinite {
+            let b = PlaybackTimeFormatter.controlBarString(forSeconds: session.duration)
+            return "\(a) / \(b)"
+        }
+        if hasMedia {
+            return "\(a) / —"
+        }
+        return "\(a) / \(PlaybackTimeFormatter.controlBarString(forSeconds: 0))"
     }
 }

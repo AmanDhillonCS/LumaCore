@@ -9,12 +9,13 @@ struct ContentView: View {
                 Group {
                     if let player = session.player {
                         VideoPlayerContainerView(player: player)
-                        PlaybackControlsView(session: session)
                     } else {
                         EmptyPlayerView(session: session)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                PlaybackControlsView(session: session)
 
                 Divider()
 

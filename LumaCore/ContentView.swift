@@ -25,6 +25,7 @@ struct ContentView: View {
                         .background(.background)
                 }
             }
+            .background(Color.accentColor.opacity(0.04))
 
             Divider()
 

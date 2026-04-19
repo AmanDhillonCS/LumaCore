@@ -107,6 +107,12 @@ struct InspectorPlaceholderView: View {
         }
         .frame(width: 280, alignment: .topLeading)
         .background(.regularMaterial)
+        .overlay(alignment: .leading) {
+            Rectangle()
+                .fill(Color.accentColor.opacity(0.85))
+                .frame(width: 3)
+                .allowsHitTesting(false)
+        }
     }
 }
 

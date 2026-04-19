@@ -138,6 +138,32 @@ final class VideoSessionManager: ObservableObject {
         annotations = next
     }
 
+    /// Pretty-printed JSON of markers for the loaded session (nil if encoding fails).
+    func markersExportJSONData() -> Data? {
+        struct Row: Codable {
+            let timeSeconds: Double
+            let label: String
+            let kind: String
+        }
+        struct Root: Codable {
+            let exportedAt: Date
+            let sourceFileName: String?
+            let durationSeconds: Double?
+            let markers: [Row]
+        }
+        let rows = annotations.map { Row(timeSeconds: $0.timeSeconds, label: $0.label, kind: $0.kind.rawValue) }
+        let root = Root(
+            exportedAt: Date(),
+            sourceFileName: fileInfo?.fileName,
+            durationSeconds: duration > 0 && duration.isFinite ? duration : nil,
+            markers: rows
+        )
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        return try? encoder.encode(root)
+    }
+
     func removeAnnotation(id: UUID) {
         annotations.removeAll { $0.id == id }
     }

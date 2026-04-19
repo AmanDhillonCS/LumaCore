@@ -1,5 +1,7 @@
 import SwiftUI
 import AVFoundation
+import AppKit
+import UniformTypeIdentifiers
 
 struct InspectorPlaceholderView: View {
     @ObservedObject var session: VideoSessionManager
@@ -89,6 +91,11 @@ struct InspectorPlaceholderView: View {
                     markerLabel = ""
                 }
                 .disabled(session.player == nil)
+
+                Button("Export JSON…") {
+                    exportMarkersJSON()
+                }
+                .disabled(session.annotations.isEmpty)
 
                 if session.annotations.isEmpty {
                     Text("No markers yet.")
@@ -180,6 +187,25 @@ struct InspectorPlaceholderView: View {
                 .fill(Color.accentColor.opacity(0.85))
                 .frame(width: 3)
                 .allowsHitTesting(false)
+        }
+    }
+
+    private func exportMarkersJSON() {
+        guard let data = session.markersExportJSONData() else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        panel.canCreateDirectories = true
+        let base = (session.fileInfo?.fileName as NSString?)?.deletingPathExtension ?? "markers"
+        panel.nameFieldStringValue = "\(base)-markers.json"
+
+        let parent = NSApp.keyWindow ?? NSApp.windows.first
+        if let window = parent {
+            panel.beginSheetModal(for: window) { response in
+                guard response == .OK, let url = panel.url else { return }
+                try? data.write(to: url, options: .atomic)
+            }
+        } else if panel.runModal() == .OK, let url = panel.url {
+            try? data.write(to: url, options: .atomic)
         }
     }
 }

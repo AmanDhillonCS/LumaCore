@@ -50,15 +50,14 @@ final class VideoSessionManager: ObservableObject {
             self.player = player
             let duration = try? await asset.load(.duration)
             self.duration = CMTimeGetSeconds(duration ?? .zero)
-            let interval = CMTime(seconds: 0.5, preferredTimescale: 600)
-            
+            // ~30 Hz keeps the slider in sync with playback without hammering SwiftUI.
+            let interval = CMTime(seconds: 1.0 / 30.0, preferredTimescale: 60_000)
+
             player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
+                guard let self else { return }
                 let seconds = CMTimeGetSeconds(time)
-                DispatchQueue.main.async {
-                    guard let self else { return }
-                          if !self.isScrubbing {
-                              self.currentTime = seconds
-                          }
+                if !self.isScrubbing {
+                    self.currentTime = seconds
                 }
             }
             

@@ -9,6 +9,7 @@ import SwiftUI
 
 struct ThumbnailStripView: View {
     let thumbnails: [ThumbnailItem]
+    let currentTime: Double
     let onSelect: (Double) -> Void
 
     var body: some View {
@@ -24,10 +25,17 @@ struct ThumbnailStripView: View {
                                 .scaledToFit()
                                 .frame(width: 140, height: 80)
                                 .clipShape(RoundedRectangle(cornerRadius: 8))
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 8)
+                                        .stroke(
+                                            isActive(thumbnail) ? Color.accentColor : Color.white.opacity(0.12),
+                                            lineWidth: isActive(thumbnail) ? 2 : 1
+                                        )
+                                }
 
                             Text(thumbnail.timeText)
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(isActive(thumbnail) ? .primary : .secondary)
                         }
                     }
                     .buttonStyle(.plain)
@@ -36,9 +44,14 @@ struct ThumbnailStripView: View {
             }
             .padding()
         }
+        .padding(.horizontal, 8)
+    }
+
+    private func isActive(_ thumbnail: ThumbnailItem) -> Bool {
+        abs(thumbnail.timeSeconds - currentTime) < 1.0
     }
 }
 
 #Preview {
-    ThumbnailStripView(thumbnails: [], onSelect: { _ in })
+    ThumbnailStripView(thumbnails: [], currentTime: 0, onSelect: { _ in })
 }

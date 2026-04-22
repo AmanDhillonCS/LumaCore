@@ -19,20 +19,30 @@ struct EmptyPlayerView: View {
             VStack(spacing: 16) {
                 Spacer()
 
-                Text("Import Video")
-                    .font(.title2)
-                    .fontWeight(.semibold)
+                VStack(spacing: 12) {
+                    Text("Import Video")
+                        .font(.title2)
+                        .fontWeight(.semibold)
 
-                Text("Click to browse files")
-                    .foregroundStyle(.secondary)
+                    Text("Click to browse files")
+                        .foregroundStyle(.secondary)
 
-                Button("Browse Files") {
-                    isImporterPresented = true
+                    Button("Browse Files") {
+                        isImporterPresented = true
+                    }
+                    .buttonStyle(.borderedProminent)
                 }
-                .buttonStyle(.borderedProminent)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 20)
+                .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14)
+                        .stroke(Color.white.opacity(0.1), lineWidth: 1)
+                )
 
                 Spacer()
             }
+            .padding(.horizontal, 20)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .fileImporter(

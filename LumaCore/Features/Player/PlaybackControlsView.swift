@@ -16,7 +16,7 @@ struct PlaybackControlsView: View {
     }
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 10) {
             TimelineMarkersBar(
                 duration: session.duration,
                 playhead: isDragging ? sliderValue : session.currentTime,
@@ -72,7 +72,18 @@ struct PlaybackControlsView: View {
             }
             .disabled(!hasMedia)
         }
-        .padding()
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(.thinMaterial)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(Color.white.opacity(0.08), lineWidth: 1)
+        )
+        .padding(.horizontal, 12)
+        .padding(.top, 10)
+        .padding(.bottom, 8)
         .onChange(of: sliderValue) { _, newValue in
             if isDragging {
                 session.previewScrubDuringDrag(to: newValue)

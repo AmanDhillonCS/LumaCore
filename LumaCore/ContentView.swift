@@ -27,11 +27,11 @@ struct ContentView: View {
                 Divider()
 
                 if !session.thumbnails.isEmpty {
-                    ThumbnailStripView(thumbnails: session.thumbnails) { seconds in
+                    ThumbnailStripView(thumbnails: session.thumbnails, currentTime: session.currentTime) { seconds in
                         session.seek(to: seconds)
                     }
                         .frame(height: 130)
-                        .background(.background)
+                        .background(.clear)
                 }
             }
             .background(Color.accentColor.opacity(0.04))

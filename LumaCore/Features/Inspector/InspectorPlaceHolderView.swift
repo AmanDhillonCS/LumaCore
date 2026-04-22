@@ -7,6 +7,7 @@ struct InspectorPlaceholderView: View {
     @ObservedObject var session: VideoSessionManager
     let panelWidth: CGFloat
     let onResetLayout: () -> Void
+
     @State private var markerLabel: String = ""
     @State private var markerKind: TimelineMarkerKind = .bookmark
     @State private var markerSearchText: String = ""
@@ -15,365 +16,30 @@ struct InspectorPlaceholderView: View {
     @State private var editingMarkerID: UUID?
     @State private var editingLabel: String = ""
     @State private var editingKind: TimelineMarkerKind = .bookmark
-    
+
     private var isCompactPanel: Bool { panelWidth < 390 }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text("Inspector")
-                        .font(.title2)
-                        .bold()
-                    Spacer()
-                    Button {
-                        onResetLayout()
-                    } label: {
-                        Image(systemName: "arrow.left.and.right.square")
-                    }
-                    .buttonStyle(.borderless)
-                    .help("Reset inspector width")
-                }
-
-                HStack {
-                    Label("File", systemImage: "doc.fill")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    
-                    Spacer()
-                    
-                    Text(session.fileInfo?.fileName ?? "No file loaded")
-                        .font(.body)
-                }
-                Text("Asset Loaded: \(session.asset == nil ? "No" : "Yes")")
-                Text("Duration: \(session.fileInfo?.durationText ?? "—")")
-                Text("Resolution: \(session.fileInfo?.resolutionText ?? "—")")
-                Text("Codec: \(session.fileInfo?.codecText ?? "—")")
-                Text("FPS: \(session.fileInfo?.fpsText ?? "—")")
-
-                Divider()
-                    .padding(.vertical, 4)
-
-                Text("Playback")
-                    .font(.headline)
-
-                if let diag = session.playbackDiagnostics {
-                    LabeledContent("Item status") {
-                        Text(diag.itemStatusDescription)
-                            .multilineTextAlignment(.trailing)
-                    }
-                    if let failure = diag.failureDescription {
-                        LabeledContent("Item error") {
-                            Text(failure)
-                                .foregroundStyle(.red)
-                                .font(.caption)
-                                .multilineTextAlignment(.trailing)
-                        }
-                    }
-                    LabeledContent("Likely to keep up") {
-                        Text(diag.isPlaybackLikelyToKeepUp ? "Yes" : "No")
-                            .foregroundStyle(diag.isPlaybackLikelyToKeepUp ? Color.primary : Color.orange)
-                    }
-                    LabeledContent("Buffer empty") {
-                        Text(diag.isPlaybackBufferEmpty ? "Yes" : "No")
-                            .foregroundStyle(diag.isPlaybackBufferEmpty ? Color.orange : Color.primary)
-                    }
-                    LabeledContent("Buffered ahead") {
-                        Text(String(format: "%.1f s", diag.bufferAheadSeconds))
-                            .monospacedDigit()
-                    }
-                    if let dropped = diag.droppedVideoFrames {
-                        LabeledContent("Dropped frames") {
-                            Text("\(dropped)")
-                                .monospacedDigit()
-                        }
-                    }
-                    if let mbps = diag.indicatedBitrateMbps, mbps.isFinite, mbps > 0 {
-                        LabeledContent("Indicated bitrate") {
-                            Text(String(format: "%.2f Mbps", mbps))
-                                .monospacedDigit()
-                        }
-                    }
-                    BufferedRangesBar(
-                        duration: session.duration,
-                        currentTime: session.currentTime,
-                        ranges: diag.bufferedRanges
-                    )
-                    .padding(.top, 2)
-
-                    PerformanceTimelineChartView(
-                        points: session.performanceTimeline,
-                        currentTime: session.currentTime,
-                        duration: session.duration
-                    )
-                    .padding(.top, 4)
-                } else {
-                    Text("Load a video to see live playback diagnostics.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                Divider()
-                    .padding(.vertical, 4)
-
-                HStack {
-                    Text("Markers")
-                        .font(.headline)
-                    Spacer()
-                    Menu("Export…") {
-                        Button("Export JSON…") {
-                            exportMarkersJSON()
-                        }
-                        Button("Export CSV…") {
-                            exportMarkersCSV()
-                        }
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .disabled(session.annotations.isEmpty)
-                }
-
-                Text("Add marker")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                if isCompactPanel {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Picker("Type", selection: $markerKind) {
-                            ForEach(TimelineMarkerKind.allCases) { kind in
-                                Text(kind.menuTitle).tag(kind)
-                            }
-                        }
-                        .pickerStyle(.menu)
-                        .disabled(session.player == nil)
-
-                        TextField("Label (optional)", text: $markerLabel)
-                            .textFieldStyle(.roundedBorder)
-                            .disabled(session.player == nil)
-
-                        Button("Add") {
-                            session.addAnnotationAtCurrentTime(label: markerLabel, kind: markerKind)
-                            markerLabel = ""
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(markerKind.stripeColor)
-                        .disabled(session.player == nil)
-                    }
-                    .controlSize(.small)
-                } else {
-                    HStack(spacing: 8) {
-                        Picker("Type", selection: $markerKind) {
-                            ForEach(TimelineMarkerKind.allCases) { kind in
-                                Text(kind.menuTitle).tag(kind)
-                            }
-                        }
-                        .pickerStyle(.menu)
-                        .frame(width: 110)
-                        .disabled(session.player == nil)
-
-                        TextField("Label (optional)", text: $markerLabel)
-                            .textFieldStyle(.roundedBorder)
-                            .disabled(session.player == nil)
-
-                        Button("Add") {
-                            session.addAnnotationAtCurrentTime(label: markerLabel, kind: markerKind)
-                            markerLabel = ""
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(markerKind.stripeColor)
-                        .disabled(session.player == nil)
-                    }
-                    .controlSize(.small)
-                }
-
-                Text("Find markers")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                if isCompactPanel {
-                    VStack(alignment: .leading, spacing: 8) {
-                        TextField("Search", text: $markerSearchText)
-                            .textFieldStyle(.roundedBorder)
-
-                        HStack(spacing: 8) {
-                            Picker("Filter", selection: $markerFilter) {
-                                ForEach(MarkerFilter.allCases) { filter in
-                                    Text(filter.title).tag(filter)
-                                }
-                            }
-                            .pickerStyle(.menu)
-
-                            Picker("Sort", selection: $markerSort) {
-                                ForEach(MarkerSort.allCases) { sort in
-                                    Text(sort.title).tag(sort)
-                                }
-                            }
-                            .pickerStyle(.menu)
-                        }
-                    }
-                    .controlSize(.small)
-                } else {
-                    HStack(spacing: 8) {
-                        TextField("Search", text: $markerSearchText)
-                            .textFieldStyle(.roundedBorder)
-
-                        Picker("Filter", selection: $markerFilter) {
-                            ForEach(MarkerFilter.allCases) { filter in
-                                Text(filter.title).tag(filter)
-                            }
-                        }
-                        .pickerStyle(.menu)
-                        .frame(width: 95)
-
-                        Picker("Sort", selection: $markerSort) {
-                            ForEach(MarkerSort.allCases) { sort in
-                                Text(sort.title).tag(sort)
-                            }
-                        }
-                        .pickerStyle(.menu)
-                        .frame(width: 95)
-                    }
-                    .controlSize(.small)
-                }
-
-                if session.annotations.isEmpty {
-                    Text("No markers yet.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else if filteredAnnotations.isEmpty {
-                    Text("No markers match your search.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    VStack(spacing: 0) {
-                        ForEach(filteredAnnotations) { annotation in
-                            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Circle()
-                                .fill(annotation.kind.stripeColor)
-                                .frame(width: 8, height: 8)
-                                .accessibilityHidden(true)
-
-                            if editingMarkerID == annotation.id {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    HStack(spacing: 6) {
-                                        Text(PlaybackTimeFormatter.controlBarString(forSeconds: annotation.timeSeconds))
-                                            .font(.caption.monospacedDigit())
-                                            .foregroundStyle(.secondary)
-
-                                        TextField("Label", text: $editingLabel)
-                                            .textFieldStyle(.roundedBorder)
-                                    }
-
-                                    HStack(spacing: 6) {
-                                        Picker("Kind", selection: $editingKind) {
-                                            ForEach(TimelineMarkerKind.allCases) { kind in
-                                                Text(kind.menuTitle).tag(kind)
-                                            }
-                                        }
-                                        .pickerStyle(.menu)
-
-                                        Button("Save") {
-                                            session.updateAnnotation(id: annotation.id, label: editingLabel, kind: editingKind)
-                                            cancelEditing()
-                                        }
-                                        .buttonStyle(.borderedProminent)
-                                        .controlSize(.mini)
-
-                                        Button("Cancel") {
-                                            cancelEditing()
-                                        }
-                                        .buttonStyle(.bordered)
-                                        .controlSize(.mini)
-                                    }
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            } else {
-                                Button {
-                                    session.seek(toAnnotation: annotation)
-                                } label: {
-                                    HStack(spacing: 6) {
-                                        Text(PlaybackTimeFormatter.controlBarString(forSeconds: annotation.timeSeconds))
-                                            .font(.caption.monospacedDigit())
-                                            .foregroundStyle(.secondary)
-                                        Text(annotation.label)
-                                            .font(.caption)
-                                            .lineLimit(2)
-                                            .multilineTextAlignment(.leading)
-                                    }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                }
-                                .buttonStyle(.plain)
-                            }
-
-                                Menu {
-                                    Button("Seek") {
-                                        session.seek(toAnnotation: annotation)
-                                    }
-                                    Button("Edit") {
-                                        beginEditing(annotation)
-                                    }
-                                    Button("Delete", role: .destructive) {
-                                        session.removeAnnotation(id: annotation.id)
-                                        if editingMarkerID == annotation.id {
-                                            cancelEditing()
-                                        }
-                                    }
-                                } label: {
-                                    Image(systemName: "ellipsis.circle")
-                                        .foregroundStyle(.secondary)
-                                }
-                                .menuStyle(.borderlessButton)
-                        }
-                            .padding(.vertical, 6)
-                            if annotation.id != filteredAnnotations.last?.id {
-                                Divider().opacity(0.4)
-                            }
-                        }
-                    }
-                    .padding(8)
-                    .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 10))
-                }
-
-                Divider()
-                    .padding(.vertical, 4)
-
-                Text("Tracks")
-                    .font(.headline)
-
-                if session.tracks.isEmpty {
-                    Text("No tracks loaded")
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(session.tracks) { track in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(track.type)
-                                .font(.subheadline)
-                                .bold()
-
-                            Text(track.description)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(.bottom, 6)
-                    }
-                }
+            VStack(alignment: .leading, spacing: 14) {
+                headerRow
+                metadataCard
+                playbackCard
+                markersCard
+                tracksCard
 
                 if let errorMessage = session.errorMessage {
                     HStack {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .foregroundStyle(.orange)
-                        
                         Text(errorMessage)
                             .font(.caption)
                     }
-                    .padding()
-                    .background(Color.orange.opacity(0.1))
-                    .cornerRadius(8)
+                    .padding(10)
+                    .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
                 }
-
-                Spacer()
             }
-            .padding()
+            .padding(12)
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(.regularMaterial)
@@ -383,6 +49,291 @@ struct InspectorPlaceholderView: View {
                 .frame(width: 3)
                 .allowsHitTesting(false)
         }
+    }
+
+    private var headerRow: some View {
+        HStack {
+            Text("Inspector")
+                .font(.title2)
+                .fontWeight(.semibold)
+            Spacer()
+            Button {
+                onResetLayout()
+            } label: {
+                Image(systemName: "arrow.left.and.right.square")
+            }
+            .buttonStyle(.borderless)
+            .help("Reset inspector width")
+        }
+    }
+
+    private var metadataCard: some View {
+        InspectorCard(title: "Media") {
+            InspectorRow(label: "File", value: session.fileInfo?.fileName ?? "No file loaded")
+            InspectorRow(label: "Asset Loaded", value: session.asset == nil ? "No" : "Yes")
+            InspectorRow(label: "Duration", value: session.fileInfo?.durationText ?? "—")
+            InspectorRow(label: "Resolution", value: session.fileInfo?.resolutionText ?? "—")
+            InspectorRow(label: "Codec", value: session.fileInfo?.codecText ?? "—")
+            InspectorRow(label: "FPS", value: session.fileInfo?.fpsText ?? "—")
+        }
+    }
+
+    private var playbackCard: some View {
+        InspectorCard(title: "Playback") {
+            if let diag = session.playbackDiagnostics {
+                InspectorRow(label: "Item status", value: diag.itemStatusDescription)
+                if let failure = diag.failureDescription {
+                    InspectorRow(label: "Item error", value: failure, valueColor: .red)
+                }
+                InspectorRow(label: "Likely to keep up", value: diag.isPlaybackLikelyToKeepUp ? "Yes" : "No")
+                InspectorRow(label: "Buffer empty", value: diag.isPlaybackBufferEmpty ? "Yes" : "No")
+                InspectorRow(label: "Buffered ahead", value: String(format: "%.1f s", diag.bufferAheadSeconds), monospaced: true)
+                if let dropped = diag.droppedVideoFrames {
+                    InspectorRow(label: "Dropped frames", value: "\(dropped)", monospaced: true)
+                }
+                if let mbps = diag.indicatedBitrateMbps, mbps.isFinite, mbps > 0 {
+                    InspectorRow(label: "Indicated bitrate", value: String(format: "%.2f Mbps", mbps), monospaced: true)
+                }
+                BufferedRangesBar(
+                    duration: session.duration,
+                    currentTime: session.currentTime,
+                    ranges: diag.bufferedRanges
+                )
+                .padding(.top, 2)
+
+                PerformanceTimelineChartView(
+                    points: session.performanceTimeline,
+                    currentTime: session.currentTime,
+                    duration: session.duration
+                )
+                .padding(.top, 4)
+            } else {
+                Text("Load a video to see live playback diagnostics.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var markersCard: some View {
+        InspectorCard(title: "Markers") {
+            HStack {
+                Spacer()
+                Menu("Export…") {
+                    Button("Export JSON…") { exportMarkersJSON() }
+                    Button("Export CSV…") { exportMarkersCSV() }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(session.annotations.isEmpty)
+            }
+
+            Text("Add marker")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            if isCompactPanel {
+                VStack(alignment: .leading, spacing: 8) {
+                    markerTypePicker
+                    markerLabelField
+                    addMarkerButton
+                }
+                .controlSize(.small)
+            } else {
+                HStack(spacing: 8) {
+                    markerTypePicker.frame(width: 110)
+                    markerLabelField
+                    addMarkerButton
+                }
+                .controlSize(.small)
+            }
+
+            Text("Find markers")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            if isCompactPanel {
+                VStack(alignment: .leading, spacing: 8) {
+                    markerSearchField
+                    HStack(spacing: 8) {
+                        markerFilterPicker
+                        markerSortPicker
+                    }
+                }
+                .controlSize(.small)
+            } else {
+                HStack(spacing: 8) {
+                    markerSearchField
+                    markerFilterPicker.frame(width: 95)
+                    markerSortPicker.frame(width: 95)
+                }
+                .controlSize(.small)
+            }
+
+            if session.annotations.isEmpty {
+                Text("No markers yet.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else if filteredAnnotations.isEmpty {
+                Text("No markers match your search.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(filteredAnnotations) { annotation in
+                        markerRow(annotation)
+                        if annotation.id != filteredAnnotations.last?.id {
+                            Divider().opacity(0.35)
+                        }
+                    }
+                }
+                .padding(8)
+                .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 10))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func markerRow(_ annotation: TimelineAnnotation) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Circle()
+                .fill(annotation.kind.stripeColor)
+                .frame(width: 8, height: 8)
+                .accessibilityHidden(true)
+
+            if editingMarkerID == annotation.id {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Text(PlaybackTimeFormatter.controlBarString(forSeconds: annotation.timeSeconds))
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                        TextField("Label", text: $editingLabel)
+                            .textFieldStyle(.roundedBorder)
+                    }
+
+                    HStack(spacing: 6) {
+                        Picker("Kind", selection: $editingKind) {
+                            ForEach(TimelineMarkerKind.allCases) { kind in
+                                Text(kind.menuTitle).tag(kind)
+                            }
+                        }
+                        .pickerStyle(.menu)
+
+                        Button("Save") {
+                            session.updateAnnotation(id: annotation.id, label: editingLabel, kind: editingKind)
+                            cancelEditing()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.mini)
+
+                        Button("Cancel") { cancelEditing() }
+                            .buttonStyle(.bordered)
+                            .controlSize(.mini)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                Button {
+                    session.seek(toAnnotation: annotation)
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(PlaybackTimeFormatter.controlBarString(forSeconds: annotation.timeSeconds))
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                        Text(annotation.label)
+                            .font(.caption)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+            }
+
+            Menu {
+                Button("Seek") { session.seek(toAnnotation: annotation) }
+                Button("Edit") { beginEditing(annotation) }
+                Button("Delete", role: .destructive) {
+                    session.removeAnnotation(id: annotation.id)
+                    if editingMarkerID == annotation.id { cancelEditing() }
+                }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+                    .foregroundStyle(.secondary)
+            }
+            .menuStyle(.borderlessButton)
+        }
+        .padding(.vertical, 6)
+    }
+
+    private var tracksCard: some View {
+        InspectorCard(title: "Tracks") {
+            if session.tracks.isEmpty {
+                Text("No tracks loaded")
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(session.tracks) { track in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(track.type)
+                            .font(.subheadline)
+                            .fontWeight(.semibold)
+                        Text(track.description)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.bottom, 4)
+                }
+            }
+        }
+    }
+
+    private var markerTypePicker: some View {
+        Picker("Type", selection: $markerKind) {
+            ForEach(TimelineMarkerKind.allCases) { kind in
+                Text(kind.menuTitle).tag(kind)
+            }
+        }
+        .pickerStyle(.menu)
+        .disabled(session.player == nil)
+    }
+
+    private var markerLabelField: some View {
+        TextField("Label (optional)", text: $markerLabel)
+            .textFieldStyle(.roundedBorder)
+            .disabled(session.player == nil)
+    }
+
+    private var addMarkerButton: some View {
+        Button("Add") {
+            session.addAnnotationAtCurrentTime(label: markerLabel, kind: markerKind)
+            markerLabel = ""
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(markerKind.stripeColor)
+        .disabled(session.player == nil)
+    }
+
+    private var markerSearchField: some View {
+        TextField("Search", text: $markerSearchText)
+            .textFieldStyle(.roundedBorder)
+    }
+
+    private var markerFilterPicker: some View {
+        Picker("Filter", selection: $markerFilter) {
+            ForEach(MarkerFilter.allCases) { filter in
+                Text(filter.title).tag(filter)
+            }
+        }
+        .pickerStyle(.menu)
+    }
+
+    private var markerSortPicker: some View {
+        Picker("Sort", selection: $markerSort) {
+            ForEach(MarkerSort.allCases) { sort in
+                Text(sort.title).tag(sort)
+            }
+        }
+        .pickerStyle(.menu)
     }
 
     private var filteredAnnotations: [TimelineAnnotation] {
@@ -433,6 +384,45 @@ struct InspectorPlaceholderView: View {
         editingMarkerID = nil
         editingLabel = ""
         editingKind = .bookmark
+    }
+}
+
+private struct InspectorCard<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.headline)
+            content
+        }
+        .padding(10)
+        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(Color.white.opacity(0.08), lineWidth: 1)
+        )
+    }
+}
+
+private struct InspectorRow: View {
+    let label: String
+    let value: String
+    var valueColor: Color = .primary
+    var monospaced: Bool = false
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(label)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 8)
+            Text(value)
+                .font(monospaced ? .caption.monospacedDigit() : .caption)
+                .foregroundStyle(valueColor)
+                .multilineTextAlignment(.trailing)
+        }
     }
 }
 

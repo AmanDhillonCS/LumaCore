@@ -9,6 +9,9 @@ struct InspectorPlaceholderView: View {
     @State private var markerKind: TimelineMarkerKind = .bookmark
     @State private var markerSearchText: String = ""
     @State private var markerFilter: MarkerFilter = .all
+    @State private var editingMarkerID: UUID?
+    @State private var editingLabel: String = ""
+    @State private var editingKind: TimelineMarkerKind = .bookmark
 
     var body: some View {
         ScrollView {
@@ -134,24 +137,75 @@ struct InspectorPlaceholderView: View {
                                 .frame(width: 8, height: 8)
                                 .accessibilityHidden(true)
 
-                            Button {
-                                session.seek(toAnnotation: annotation)
-                            } label: {
-                                HStack(spacing: 6) {
-                                    Text(PlaybackTimeFormatter.controlBarString(forSeconds: annotation.timeSeconds))
-                                        .font(.caption.monospacedDigit())
-                                        .foregroundStyle(.secondary)
-                                    Text(annotation.label)
-                                        .font(.caption)
-                                        .lineLimit(2)
-                                        .multilineTextAlignment(.leading)
+                            if editingMarkerID == annotation.id {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    HStack(spacing: 6) {
+                                        Text(PlaybackTimeFormatter.controlBarString(forSeconds: annotation.timeSeconds))
+                                            .font(.caption.monospacedDigit())
+                                            .foregroundStyle(.secondary)
+
+                                        TextField("Label", text: $editingLabel)
+                                            .textFieldStyle(.roundedBorder)
+                                    }
+
+                                    HStack(spacing: 6) {
+                                        Picker("Kind", selection: $editingKind) {
+                                            ForEach(TimelineMarkerKind.allCases) { kind in
+                                                Text(kind.menuTitle).tag(kind)
+                                            }
+                                        }
+                                        .pickerStyle(.menu)
+
+                                        Button("Save") {
+                                            session.updateAnnotation(id: annotation.id, label: editingLabel, kind: editingKind)
+                                            cancelEditing()
+                                        }
+                                        .buttonStyle(.borderedProminent)
+                                        .controlSize(.mini)
+
+                                        Button("Cancel") {
+                                            cancelEditing()
+                                        }
+                                        .buttonStyle(.bordered)
+                                        .controlSize(.mini)
+                                    }
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
+                            } else {
+                                Button {
+                                    session.seek(toAnnotation: annotation)
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Text(PlaybackTimeFormatter.controlBarString(forSeconds: annotation.timeSeconds))
+                                            .font(.caption.monospacedDigit())
+                                            .foregroundStyle(.secondary)
+                                        Text(annotation.label)
+                                            .font(.caption)
+                                            .lineLimit(2)
+                                            .multilineTextAlignment(.leading)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
+
+                            if editingMarkerID != annotation.id {
+                                Button {
+                                    beginEditing(annotation)
+                                } label: {
+                                    Image(systemName: "pencil")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                .buttonStyle(.borderless)
+                                .help("Edit marker")
+                            }
 
                             Button {
                                 session.removeAnnotation(id: annotation.id)
+                                if editingMarkerID == annotation.id {
+                                    cancelEditing()
+                                }
                             } label: {
                                 Image(systemName: "trash")
                                     .font(.caption)
@@ -241,6 +295,18 @@ struct InspectorPlaceholderView: View {
         } else if panel.runModal() == .OK, let url = panel.url {
             try? data.write(to: url, options: .atomic)
         }
+    }
+
+    private func beginEditing(_ annotation: TimelineAnnotation) {
+        editingMarkerID = annotation.id
+        editingLabel = annotation.label
+        editingKind = annotation.kind
+    }
+
+    private func cancelEditing() {
+        editingMarkerID = nil
+        editingLabel = ""
+        editingKind = .bookmark
     }
 }
 

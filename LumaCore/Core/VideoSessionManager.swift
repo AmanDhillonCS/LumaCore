@@ -168,6 +168,16 @@ final class VideoSessionManager: ObservableObject {
         annotations.removeAll { $0.id == id }
     }
 
+    func updateAnnotation(id: UUID, label raw: String, kind: TimelineMarkerKind) {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let label = trimmed.isEmpty ? kind.defaultLabel : trimmed
+        guard let idx = annotations.firstIndex(where: { $0.id == id }) else { return }
+        var next = annotations
+        next[idx].label = label
+        next[idx].kind = kind
+        annotations = next
+    }
+
     func seek(toAnnotation annotation: TimelineAnnotation) {
         seek(to: annotation.timeSeconds)
     }

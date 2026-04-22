@@ -22,6 +22,7 @@ final class VideoSessionManager: ObservableObject {
     @Published var tracks: [TrackInfo] = []
     @Published var thumbnails: [ThumbnailItem] = []
     @Published private(set) var annotations: [TimelineAnnotation] = []
+    @Published private(set) var performanceTimeline: [PlaybackPerformancePoint] = []
     @Published var errorMessage: String? = nil
     @Published var isScrubbing: Bool = false
     @Published private(set) var playbackDiagnostics: PlaybackDiagnosticsSnapshot?
@@ -37,6 +38,7 @@ final class VideoSessionManager: ObservableObject {
         fileInfo = nil
         tracks = []
         annotations = []
+        performanceTimeline = []
         errorMessage = nil
         asset = nil
         player = nil
@@ -446,6 +448,13 @@ final class VideoSessionManager: ObservableObject {
         if snapshot != playbackDiagnostics {
             playbackDiagnostics = snapshot
         }
+
+        appendPerformancePoint(
+            playbackTime: currentTime,
+            bufferAheadSeconds: ahead,
+            indicatedBitrateMbps: indicatedBitrateMbps,
+            droppedFrames: droppedFrames
+        )
     }
 
     /// Approximate contiguous buffered duration ahead of `playhead` seconds.
@@ -479,5 +488,36 @@ final class VideoSessionManager: ObservableObject {
             output.append(low...high)
         }
         return output.sorted { $0.lowerBound < $1.lowerBound }
+    }
+
+    private func appendPerformancePoint(
+        playbackTime: Double,
+        bufferAheadSeconds: Double,
+        indicatedBitrateMbps: Double?,
+        droppedFrames: Int?
+    ) {
+        guard playbackTime.isFinite, playbackTime >= 0 else { return }
+        let point = PlaybackPerformancePoint(
+            sampledAt: Date(),
+            playbackTime: playbackTime,
+            bufferAheadSeconds: bufferAheadSeconds,
+            indicatedBitrateMbps: indicatedBitrateMbps,
+            droppedFrames: droppedFrames
+        )
+
+        if let last = performanceTimeline.last {
+            // Ignore exact duplicates while paused or unchanged.
+            if abs(last.playbackTime - point.playbackTime) < 0.0001,
+               abs(last.bufferAheadSeconds - point.bufferAheadSeconds) < 0.0001,
+               last.indicatedBitrateMbps == point.indicatedBitrateMbps,
+               last.droppedFrames == point.droppedFrames {
+                return
+            }
+        }
+
+        performanceTimeline.append(point)
+        if performanceTimeline.count > 1500 {
+            performanceTimeline.removeFirst(performanceTimeline.count - 1500)
+        }
     }
 }

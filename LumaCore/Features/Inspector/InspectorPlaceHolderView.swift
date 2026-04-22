@@ -100,6 +100,13 @@ struct InspectorPlaceholderView: View {
                         ranges: diag.bufferedRanges
                     )
                     .padding(.top, 2)
+
+                    PerformanceTimelineChartView(
+                        points: session.performanceTimeline,
+                        currentTime: session.currentTime,
+                        duration: session.duration
+                    )
+                    .padding(.top, 4)
                 } else {
                     Text("Load a video to see live playback diagnostics.")
                         .font(.caption)

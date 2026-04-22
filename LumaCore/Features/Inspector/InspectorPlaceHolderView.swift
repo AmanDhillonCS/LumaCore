@@ -76,41 +76,52 @@ struct InspectorPlaceholderView: View {
                 Divider()
                     .padding(.vertical, 4)
 
-                Text("Markers")
-                    .font(.headline)
-
-                Picker("Type", selection: $markerKind) {
-                    ForEach(TimelineMarkerKind.allCases) { kind in
-                        Text(kind.menuTitle).tag(kind)
+                HStack {
+                    Text("Markers")
+                        .font(.headline)
+                    Spacer()
+                    Button("Export JSON…") {
+                        exportMarkersJSON()
                     }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(session.annotations.isEmpty)
                 }
-                .pickerStyle(.menu)
-                .disabled(session.player == nil)
 
-                TextField("Label", text: $markerLabel)
-                    .textFieldStyle(.roundedBorder)
-                    .disabled(session.player == nil)
+                Text("Add marker")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
 
                 HStack(spacing: 8) {
-                    Button("Add at current time") {
+                    Picker("Type", selection: $markerKind) {
+                        ForEach(TimelineMarkerKind.allCases) { kind in
+                            Text(kind.menuTitle).tag(kind)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .frame(width: 110)
+                    .disabled(session.player == nil)
+
+                    TextField("Label (optional)", text: $markerLabel)
+                        .textFieldStyle(.roundedBorder)
+                        .disabled(session.player == nil)
+
+                    Button("Add") {
                         session.addAnnotationAtCurrentTime(label: markerLabel, kind: markerKind)
                         markerLabel = ""
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(markerKind.stripeColor)
                     .disabled(session.player == nil)
-
-                    Button("Export JSON…") {
-                        exportMarkersJSON()
-                    }
-                    .buttonStyle(.bordered)
-                    .tint(.accentColor)
-                    .disabled(session.annotations.isEmpty)
                 }
                 .controlSize(.small)
 
+                Text("Find markers")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
                 HStack(spacing: 8) {
-                    TextField("Search markers", text: $markerSearchText)
+                    TextField("Search", text: $markerSearchText)
                         .textFieldStyle(.roundedBorder)
 
                     Picker("Filter", selection: $markerFilter) {
@@ -119,19 +130,22 @@ struct InspectorPlaceholderView: View {
                         }
                     }
                     .pickerStyle(.menu)
+                    .frame(width: 95)
                 }
+                .controlSize(.small)
 
                 if session.annotations.isEmpty {
                     Text("No markers yet.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else if filteredAnnotations.isEmpty {
-                    Text("No markers match this filter.")
+                    Text("No markers match your search.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
-                    ForEach(filteredAnnotations) { annotation in
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    VStack(spacing: 0) {
+                        ForEach(filteredAnnotations) { annotation in
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Circle()
                                 .fill(annotation.kind.stripeColor)
                                 .frame(width: 8, height: 8)
@@ -189,33 +203,33 @@ struct InspectorPlaceholderView: View {
                                 .buttonStyle(.plain)
                             }
 
-                            if editingMarkerID != annotation.id {
-                                Button {
-                                    beginEditing(annotation)
+                                Menu {
+                                    Button("Seek") {
+                                        session.seek(toAnnotation: annotation)
+                                    }
+                                    Button("Edit") {
+                                        beginEditing(annotation)
+                                    }
+                                    Button("Delete", role: .destructive) {
+                                        session.removeAnnotation(id: annotation.id)
+                                        if editingMarkerID == annotation.id {
+                                            cancelEditing()
+                                        }
+                                    }
                                 } label: {
-                                    Image(systemName: "pencil")
-                                        .font(.caption)
+                                    Image(systemName: "ellipsis.circle")
                                         .foregroundStyle(.secondary)
                                 }
-                                .buttonStyle(.borderless)
-                                .help("Edit marker")
-                            }
-
-                            Button {
-                                session.removeAnnotation(id: annotation.id)
-                                if editingMarkerID == annotation.id {
-                                    cancelEditing()
-                                }
-                            } label: {
-                                Image(systemName: "trash")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            .buttonStyle(.borderless)
-                            .help("Remove marker")
+                                .menuStyle(.borderlessButton)
                         }
-                        .padding(.vertical, 2)
+                            .padding(.vertical, 6)
+                            if annotation.id != filteredAnnotations.last?.id {
+                                Divider().opacity(0.4)
+                            }
+                        }
                     }
+                    .padding(8)
+                    .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 10))
                 }
 
                 Divider()
@@ -259,7 +273,7 @@ struct InspectorPlaceholderView: View {
             }
             .padding()
         }
-        .frame(width: 280, alignment: .topLeading)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(.regularMaterial)
         .overlay(alignment: .leading) {
             Rectangle()

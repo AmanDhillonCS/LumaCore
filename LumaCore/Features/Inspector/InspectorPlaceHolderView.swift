@@ -7,6 +7,8 @@ struct InspectorPlaceholderView: View {
     @ObservedObject var session: VideoSessionManager
     @State private var markerLabel: String = ""
     @State private var markerKind: TimelineMarkerKind = .bookmark
+    @State private var markerSearchText: String = ""
+    @State private var markerFilter: MarkerFilter = .all
 
     var body: some View {
         ScrollView {
@@ -86,23 +88,46 @@ struct InspectorPlaceholderView: View {
                     .textFieldStyle(.roundedBorder)
                     .disabled(session.player == nil)
 
-                Button("Add at current time") {
-                    session.addAnnotationAtCurrentTime(label: markerLabel, kind: markerKind)
-                    markerLabel = ""
-                }
-                .disabled(session.player == nil)
+                HStack(spacing: 8) {
+                    Button("Add at current time") {
+                        session.addAnnotationAtCurrentTime(label: markerLabel, kind: markerKind)
+                        markerLabel = ""
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(markerKind.stripeColor)
+                    .disabled(session.player == nil)
 
-                Button("Export JSON…") {
-                    exportMarkersJSON()
+                    Button("Export JSON…") {
+                        exportMarkersJSON()
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(.accentColor)
+                    .disabled(session.annotations.isEmpty)
                 }
-                .disabled(session.annotations.isEmpty)
+                .controlSize(.small)
+
+                HStack(spacing: 8) {
+                    TextField("Search markers", text: $markerSearchText)
+                        .textFieldStyle(.roundedBorder)
+
+                    Picker("Filter", selection: $markerFilter) {
+                        ForEach(MarkerFilter.allCases) { filter in
+                            Text(filter.title).tag(filter)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                }
 
                 if session.annotations.isEmpty {
                     Text("No markers yet.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                } else if filteredAnnotations.isEmpty {
+                    Text("No markers match this filter.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 } else {
-                    ForEach(session.annotations) { annotation in
+                    ForEach(filteredAnnotations) { annotation in
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Circle()
                                 .fill(annotation.kind.stripeColor)
@@ -190,6 +215,15 @@ struct InspectorPlaceholderView: View {
         }
     }
 
+    private var filteredAnnotations: [TimelineAnnotation] {
+        session.annotations.filter { annotation in
+            let matchesType = markerFilter.matches(annotation.kind)
+            let matchesSearch = markerSearchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                || annotation.label.localizedCaseInsensitiveContains(markerSearchText)
+            return matchesType && matchesSearch
+        }
+    }
+
     private func exportMarkersJSON() {
         guard let data = session.markersExportJSONData() else { return }
         let panel = NSSavePanel()
@@ -212,4 +246,34 @@ struct InspectorPlaceholderView: View {
 
 #Preview {
     InspectorPlaceholderView(session: VideoSessionManager())
+}
+
+private enum MarkerFilter: String, CaseIterable, Identifiable {
+    case all
+    case bookmark
+    case note
+    case issue
+    case cut
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .all: return "All"
+        case .bookmark: return "Bookmark"
+        case .note: return "Note"
+        case .issue: return "Issue"
+        case .cut: return "Cut"
+        }
+    }
+
+    func matches(_ kind: TimelineMarkerKind) -> Bool {
+        switch self {
+        case .all: return true
+        case .bookmark: return kind == .bookmark
+        case .note: return kind == .note
+        case .issue: return kind == .issue
+        case .cut: return kind == .cut
+        }
+    }
 }

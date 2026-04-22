@@ -1,7 +1,14 @@
 import SwiftUI
+import AppKit
 
 struct ContentView: View {
     @StateObject private var session = VideoSessionManager()
+    @State private var inspectorWidth: CGFloat = 340
+    @State private var dragStartInspectorWidth: CGFloat?
+    @State private var isResizingInspector = false
+
+    private let inspectorMinWidth: CGFloat = 300
+    private let inspectorMaxWidth: CGFloat = 560
 
     var body: some View {
         HStack(spacing: 0) {
@@ -27,9 +34,43 @@ struct ContentView: View {
             }
             .background(Color.accentColor.opacity(0.04))
 
-            Divider()
+            ZStack {
+                Divider()
+                Rectangle()
+                    .fill(isResizingInspector ? Color.accentColor.opacity(0.35) : .clear)
+                    .frame(width: 10)
+            }
+            .frame(width: 10)
+            .contentShape(Rectangle())
+            .onHover { inside in
+                if inside {
+                    NSCursor.resizeLeftRight.set()
+                } else if !isResizingInspector {
+                    NSCursor.arrow.set()
+                }
+            }
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        if dragStartInspectorWidth == nil {
+                            dragStartInspectorWidth = inspectorWidth
+                            isResizingInspector = true
+                            NSCursor.resizeLeftRight.set()
+                        }
+                        let base = dragStartInspectorWidth ?? inspectorWidth
+                        let proposed = base - value.translation.width
+                        inspectorWidth = min(inspectorMaxWidth, max(inspectorMinWidth, proposed))
+                    }
+                    .onEnded { _ in
+                        dragStartInspectorWidth = nil
+                        isResizingInspector = false
+                        NSCursor.arrow.set()
+                    }
+            )
+            .help("Drag to resize inspector")
 
             InspectorPlaceholderView(session: session)
+                .frame(width: inspectorWidth)
         }
         .frame(minWidth: 1100, minHeight: 700)
     }

@@ -9,4 +9,8 @@ struct PlaybackDiagnosticsSnapshot: Equatable {
     var bufferAheadSeconds: Double
     /// Buffered ranges in timeline seconds, clamped to known duration.
     var bufferedRanges: [ClosedRange<Double>]
+    /// From AVPlayerItemAccessLog when available.
+    var droppedVideoFrames: Int?
+    /// From AVPlayerItemAccessLog when available.
+    var indicatedBitrateMbps: Double?
 }

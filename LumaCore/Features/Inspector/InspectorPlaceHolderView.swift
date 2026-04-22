@@ -68,6 +68,18 @@ struct InspectorPlaceholderView: View {
                         Text(String(format: "%.1f s", diag.bufferAheadSeconds))
                             .monospacedDigit()
                     }
+                    if let dropped = diag.droppedVideoFrames {
+                        LabeledContent("Dropped frames") {
+                            Text("\(dropped)")
+                                .monospacedDigit()
+                        }
+                    }
+                    if let mbps = diag.indicatedBitrateMbps, mbps.isFinite, mbps > 0 {
+                        LabeledContent("Indicated bitrate") {
+                            Text(String(format: "%.2f Mbps", mbps))
+                                .monospacedDigit()
+                        }
+                    }
                     BufferedRangesBar(
                         duration: session.duration,
                         currentTime: session.currentTime,

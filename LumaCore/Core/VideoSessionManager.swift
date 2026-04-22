@@ -428,6 +428,9 @@ final class VideoSessionManager: ObservableObject {
         let failure = item.error?.localizedDescription
         let ahead = bufferAheadSeconds(for: item, playhead: currentTime)
         let ranges = normalizedBufferedRanges(for: item)
+        let access = item.accessLog()?.events.last
+        let droppedFrames = access.map { Int($0.numberOfDroppedVideoFrames) }
+        let indicatedBitrateMbps = access.map { $0.indicatedBitrate / 1_000_000.0 }
 
         let snapshot = PlaybackDiagnosticsSnapshot(
             itemStatusDescription: statusText,
@@ -435,7 +438,9 @@ final class VideoSessionManager: ObservableObject {
             isPlaybackLikelyToKeepUp: item.isPlaybackLikelyToKeepUp,
             isPlaybackBufferEmpty: item.isPlaybackBufferEmpty,
             bufferAheadSeconds: ahead,
-            bufferedRanges: ranges
+            bufferedRanges: ranges,
+            droppedVideoFrames: droppedFrames,
+            indicatedBitrateMbps: indicatedBitrateMbps
         )
 
         if snapshot != playbackDiagnostics {

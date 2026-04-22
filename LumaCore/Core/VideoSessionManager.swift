@@ -300,6 +300,7 @@ final class VideoSessionManager: ObservableObject {
 
                 if let image = await generateImage(generator: generator, time: time) {
                     let item = ThumbnailItem(
+                        timeSeconds: seconds,
                         timeText: formatDuration(seconds),
                         image: image
                     )

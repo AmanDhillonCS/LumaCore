@@ -10,6 +10,7 @@ import AppKit
 
 struct ThumbnailItem: Identifiable {
     let id: UUID = UUID()
+    let timeSeconds: Double
     let timeText: String
     let image: NSImage
 }

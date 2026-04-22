@@ -27,7 +27,9 @@ struct ContentView: View {
                 Divider()
 
                 if !session.thumbnails.isEmpty {
-                    ThumbnailStripView(thumbnails: session.thumbnails)
+                    ThumbnailStripView(thumbnails: session.thumbnails) { seconds in
+                        session.seek(to: seconds)
+                    }
                         .frame(height: 130)
                         .background(.background)
                 }

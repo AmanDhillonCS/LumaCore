@@ -9,6 +9,7 @@ struct InspectorPlaceholderView: View {
     @State private var markerKind: TimelineMarkerKind = .bookmark
     @State private var markerSearchText: String = ""
     @State private var markerFilter: MarkerFilter = .all
+    @State private var markerSort: MarkerSort = .timeAscending
     @State private var editingMarkerID: UUID?
     @State private var editingLabel: String = ""
     @State private var editingKind: TimelineMarkerKind = .bookmark
@@ -138,6 +139,14 @@ struct InspectorPlaceholderView: View {
                     Picker("Filter", selection: $markerFilter) {
                         ForEach(MarkerFilter.allCases) { filter in
                             Text(filter.title).tag(filter)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .frame(width: 95)
+
+                    Picker("Sort", selection: $markerSort) {
+                        ForEach(MarkerSort.allCases) { sort in
+                            Text(sort.title).tag(sort)
                         }
                     }
                     .pickerStyle(.menu)
@@ -295,12 +304,13 @@ struct InspectorPlaceholderView: View {
     }
 
     private var filteredAnnotations: [TimelineAnnotation] {
-        session.annotations.filter { annotation in
+        let filtered = session.annotations.filter { annotation in
             let matchesType = markerFilter.matches(annotation.kind)
             let matchesSearch = markerSearchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 || annotation.label.localizedCaseInsensitiveContains(markerSearchText)
             return matchesType && matchesSearch
         }
+        return markerSort.sorted(filtered)
     }
 
     private func exportMarkersJSON() {
@@ -374,6 +384,33 @@ private enum MarkerFilter: String, CaseIterable, Identifiable {
         case .note: return kind == .note
         case .issue: return kind == .issue
         case .cut: return kind == .cut
+        }
+    }
+}
+
+private enum MarkerSort: String, CaseIterable, Identifiable {
+    case timeAscending
+    case timeDescending
+    case labelAscending
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .timeAscending: return "Time ↑"
+        case .timeDescending: return "Time ↓"
+        case .labelAscending: return "Label A-Z"
+        }
+    }
+
+    func sorted(_ annotations: [TimelineAnnotation]) -> [TimelineAnnotation] {
+        switch self {
+        case .timeAscending:
+            return annotations.sorted { $0.timeSeconds < $1.timeSeconds }
+        case .timeDescending:
+            return annotations.sorted { $0.timeSeconds > $1.timeSeconds }
+        case .labelAscending:
+            return annotations.sorted { $0.label.localizedCaseInsensitiveCompare($1.label) == .orderedAscending }
         }
     }
 }

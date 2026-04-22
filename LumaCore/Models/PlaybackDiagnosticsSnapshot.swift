@@ -7,4 +7,6 @@ struct PlaybackDiagnosticsSnapshot: Equatable {
     var isPlaybackBufferEmpty: Bool
     /// Seconds of media buffered ahead of the current playhead (0 if unknown / none).
     var bufferAheadSeconds: Double
+    /// Buffered ranges in timeline seconds, clamped to known duration.
+    var bufferedRanges: [ClosedRange<Double>]
 }

@@ -164,6 +164,17 @@ final class VideoSessionManager: ObservableObject {
         return try? encoder.encode(root)
     }
 
+    /// UTF-8 CSV export for markers (nil if encoding fails).
+    func markersExportCSVData() -> Data? {
+        var lines: [String] = ["timeSeconds,label,kind"]
+        for marker in annotations {
+            let escapedLabel = marker.label.replacingOccurrences(of: "\"", with: "\"\"")
+            let quoted = "\"\(escapedLabel)\""
+            lines.append(String(format: "%.3f,%@,%@", marker.timeSeconds, quoted, marker.kind.rawValue))
+        }
+        return lines.joined(separator: "\n").data(using: .utf8)
+    }
+
     func removeAnnotation(id: UUID) {
         annotations.removeAll { $0.id == id }
     }
@@ -415,13 +426,15 @@ final class VideoSessionManager: ObservableObject {
 
         let failure = item.error?.localizedDescription
         let ahead = bufferAheadSeconds(for: item, playhead: currentTime)
+        let ranges = normalizedBufferedRanges(for: item)
 
         let snapshot = PlaybackDiagnosticsSnapshot(
             itemStatusDescription: statusText,
             failureDescription: failure,
             isPlaybackLikelyToKeepUp: item.isPlaybackLikelyToKeepUp,
             isPlaybackBufferEmpty: item.isPlaybackBufferEmpty,
-            bufferAheadSeconds: ahead
+            bufferAheadSeconds: ahead,
+            bufferedRanges: ranges
         )
 
         if snapshot != playbackDiagnostics {
@@ -444,5 +457,21 @@ final class VideoSessionManager: ObservableObject {
             }
         }
         return max(0, best)
+    }
+
+    private func normalizedBufferedRanges(for item: AVPlayerItem) -> [ClosedRange<Double>] {
+        let maxDuration = duration > 0 && duration.isFinite ? duration : nil
+        var output: [ClosedRange<Double>] = []
+        for value in item.loadedTimeRanges {
+            let tr = value.timeRangeValue
+            let start = CMTimeGetSeconds(tr.start)
+            let end = start + CMTimeGetSeconds(tr.duration)
+            guard start.isFinite, end.isFinite, end > start else { continue }
+            let low = max(0, start)
+            let high = maxDuration.map { min($0, end) } ?? end
+            guard high > low else { continue }
+            output.append(low...high)
+        }
+        return output.sorted { $0.lowerBound < $1.lowerBound }
     }
 }

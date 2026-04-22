@@ -67,6 +67,12 @@ struct InspectorPlaceholderView: View {
                         Text(String(format: "%.1f s", diag.bufferAheadSeconds))
                             .monospacedDigit()
                     }
+                    BufferedRangesBar(
+                        duration: session.duration,
+                        currentTime: session.currentTime,
+                        ranges: diag.bufferedRanges
+                    )
+                    .padding(.top, 2)
                 } else {
                     Text("Load a video to see live playback diagnostics.")
                         .font(.caption)
@@ -80,8 +86,13 @@ struct InspectorPlaceholderView: View {
                     Text("Markers")
                         .font(.headline)
                     Spacer()
-                    Button("Export JSON…") {
-                        exportMarkersJSON()
+                    Menu("Export…") {
+                        Button("Export JSON…") {
+                            exportMarkersJSON()
+                        }
+                        Button("Export CSV…") {
+                            exportMarkersCSV()
+                        }
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
@@ -294,11 +305,20 @@ struct InspectorPlaceholderView: View {
 
     private func exportMarkersJSON() {
         guard let data = session.markersExportJSONData() else { return }
+        presentSavePanel(data: data, filenameSuffix: "markers.json", allowedTypes: [.json])
+    }
+
+    private func exportMarkersCSV() {
+        guard let data = session.markersExportCSVData() else { return }
+        presentSavePanel(data: data, filenameSuffix: "markers.csv", allowedTypes: [.plainText])
+    }
+
+    private func presentSavePanel(data: Data, filenameSuffix: String, allowedTypes: [UTType]) {
         let panel = NSSavePanel()
-        panel.allowedContentTypes = [.json]
+        panel.allowedContentTypes = allowedTypes
         panel.canCreateDirectories = true
         let base = (session.fileInfo?.fileName as NSString?)?.deletingPathExtension ?? "markers"
-        panel.nameFieldStringValue = "\(base)-markers.json"
+        panel.nameFieldStringValue = "\(base)-\(filenameSuffix)"
 
         let parent = NSApp.keyWindow ?? NSApp.windows.first
         if let window = parent {

@@ -5,6 +5,8 @@ import UniformTypeIdentifiers
 
 struct InspectorPlaceholderView: View {
     @ObservedObject var session: VideoSessionManager
+    let panelWidth: CGFloat
+    let onResetLayout: () -> Void
     @State private var markerLabel: String = ""
     @State private var markerKind: TimelineMarkerKind = .bookmark
     @State private var markerSearchText: String = ""
@@ -13,13 +15,25 @@ struct InspectorPlaceholderView: View {
     @State private var editingMarkerID: UUID?
     @State private var editingLabel: String = ""
     @State private var editingKind: TimelineMarkerKind = .bookmark
+    
+    private var isCompactPanel: Bool { panelWidth < 390 }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Inspector")
-                    .font(.title2)
-                    .bold()
+                HStack {
+                    Text("Inspector")
+                        .font(.title2)
+                        .bold()
+                    Spacer()
+                    Button {
+                        onResetLayout()
+                    } label: {
+                        Image(systemName: "arrow.left.and.right.square")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Reset inspector width")
+                }
 
                 HStack {
                     Label("File", systemImage: "doc.fill")
@@ -116,55 +130,104 @@ struct InspectorPlaceholderView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
-                HStack(spacing: 8) {
-                    Picker("Type", selection: $markerKind) {
-                        ForEach(TimelineMarkerKind.allCases) { kind in
-                            Text(kind.menuTitle).tag(kind)
+                if isCompactPanel {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Picker("Type", selection: $markerKind) {
+                            ForEach(TimelineMarkerKind.allCases) { kind in
+                                Text(kind.menuTitle).tag(kind)
+                            }
                         }
-                    }
-                    .pickerStyle(.menu)
-                    .frame(width: 110)
-                    .disabled(session.player == nil)
-
-                    TextField("Label (optional)", text: $markerLabel)
-                        .textFieldStyle(.roundedBorder)
+                        .pickerStyle(.menu)
                         .disabled(session.player == nil)
 
-                    Button("Add") {
-                        session.addAnnotationAtCurrentTime(label: markerLabel, kind: markerKind)
-                        markerLabel = ""
+                        TextField("Label (optional)", text: $markerLabel)
+                            .textFieldStyle(.roundedBorder)
+                            .disabled(session.player == nil)
+
+                        Button("Add") {
+                            session.addAnnotationAtCurrentTime(label: markerLabel, kind: markerKind)
+                            markerLabel = ""
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(markerKind.stripeColor)
+                        .disabled(session.player == nil)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(markerKind.stripeColor)
-                    .disabled(session.player == nil)
+                    .controlSize(.small)
+                } else {
+                    HStack(spacing: 8) {
+                        Picker("Type", selection: $markerKind) {
+                            ForEach(TimelineMarkerKind.allCases) { kind in
+                                Text(kind.menuTitle).tag(kind)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .frame(width: 110)
+                        .disabled(session.player == nil)
+
+                        TextField("Label (optional)", text: $markerLabel)
+                            .textFieldStyle(.roundedBorder)
+                            .disabled(session.player == nil)
+
+                        Button("Add") {
+                            session.addAnnotationAtCurrentTime(label: markerLabel, kind: markerKind)
+                            markerLabel = ""
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(markerKind.stripeColor)
+                        .disabled(session.player == nil)
+                    }
+                    .controlSize(.small)
                 }
-                .controlSize(.small)
 
                 Text("Find markers")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
-                HStack(spacing: 8) {
-                    TextField("Search", text: $markerSearchText)
-                        .textFieldStyle(.roundedBorder)
+                if isCompactPanel {
+                    VStack(alignment: .leading, spacing: 8) {
+                        TextField("Search", text: $markerSearchText)
+                            .textFieldStyle(.roundedBorder)
 
-                    Picker("Filter", selection: $markerFilter) {
-                        ForEach(MarkerFilter.allCases) { filter in
-                            Text(filter.title).tag(filter)
+                        HStack(spacing: 8) {
+                            Picker("Filter", selection: $markerFilter) {
+                                ForEach(MarkerFilter.allCases) { filter in
+                                    Text(filter.title).tag(filter)
+                                }
+                            }
+                            .pickerStyle(.menu)
+
+                            Picker("Sort", selection: $markerSort) {
+                                ForEach(MarkerSort.allCases) { sort in
+                                    Text(sort.title).tag(sort)
+                                }
+                            }
+                            .pickerStyle(.menu)
                         }
                     }
-                    .pickerStyle(.menu)
-                    .frame(width: 95)
+                    .controlSize(.small)
+                } else {
+                    HStack(spacing: 8) {
+                        TextField("Search", text: $markerSearchText)
+                            .textFieldStyle(.roundedBorder)
 
-                    Picker("Sort", selection: $markerSort) {
-                        ForEach(MarkerSort.allCases) { sort in
-                            Text(sort.title).tag(sort)
+                        Picker("Filter", selection: $markerFilter) {
+                            ForEach(MarkerFilter.allCases) { filter in
+                                Text(filter.title).tag(filter)
+                            }
                         }
+                        .pickerStyle(.menu)
+                        .frame(width: 95)
+
+                        Picker("Sort", selection: $markerSort) {
+                            ForEach(MarkerSort.allCases) { sort in
+                                Text(sort.title).tag(sort)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .frame(width: 95)
                     }
-                    .pickerStyle(.menu)
-                    .frame(width: 95)
+                    .controlSize(.small)
                 }
-                .controlSize(.small)
 
                 if session.annotations.isEmpty {
                     Text("No markers yet.")
@@ -367,7 +430,7 @@ struct InspectorPlaceholderView: View {
 }
 
 #Preview {
-    InspectorPlaceholderView(session: VideoSessionManager())
+    InspectorPlaceholderView(session: VideoSessionManager(), panelWidth: 360, onResetLayout: {})
 }
 
 private enum MarkerFilter: String, CaseIterable, Identifiable {

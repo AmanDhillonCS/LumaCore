@@ -3,11 +3,11 @@ import AppKit
 
 struct ContentView: View {
     @StateObject private var session = VideoSessionManager()
-    @State private var inspectorWidth: CGFloat = 340
+    @State private var inspectorWidth: CGFloat = 360
     @State private var dragStartInspectorWidth: CGFloat?
     @State private var isResizingInspector = false
 
-    private let inspectorMinWidth: CGFloat = 300
+    private let inspectorMinWidth: CGFloat = 320
     private let inspectorMaxWidth: CGFloat = 560
 
     var body: some View {
@@ -71,7 +71,13 @@ struct ContentView: View {
             )
             .help("Drag to resize inspector")
 
-            InspectorPlaceholderView(session: session)
+            InspectorPlaceholderView(
+                session: session,
+                panelWidth: inspectorWidth,
+                onResetLayout: {
+                    inspectorWidth = 360
+                }
+            )
                 .frame(width: inspectorWidth)
         }
         .frame(minWidth: 1100, minHeight: 700)

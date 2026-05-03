@@ -9,7 +9,7 @@ struct InspectorPlaceholderView: View {
     let onResetLayout: () -> Void
 
     @State private var markerLabel: String = ""
-    @State private var markerKind: TimelineMarkerKind = .bookmark
+    @AppStorage(AppPreferenceKey.defaultMarkerKind) private var defaultMarkerKindRaw: String = TimelineMarkerKind.bookmark.rawValue
     @State private var markerSearchText: String = ""
     @State private var markerFilter: MarkerFilter = .all
     @State private var markerSort: MarkerSort = .timeAscending
@@ -18,6 +18,13 @@ struct InspectorPlaceholderView: View {
     @State private var editingKind: TimelineMarkerKind = .bookmark
 
     private var isCompactPanel: Bool { panelWidth < 390 }
+
+    private var markerKindBinding: Binding<TimelineMarkerKind> {
+        Binding(
+            get: { TimelineMarkerKind(rawValue: defaultMarkerKindRaw) ?? .bookmark },
+            set: { defaultMarkerKindRaw = $0.rawValue }
+        )
+    }
 
     var body: some View {
         ScrollView {
@@ -288,7 +295,7 @@ struct InspectorPlaceholderView: View {
     }
 
     private var markerTypePicker: some View {
-        Picker("Type", selection: $markerKind) {
+        Picker("Type", selection: markerKindBinding) {
             ForEach(TimelineMarkerKind.allCases) { kind in
                 Text(kind.menuTitle).tag(kind)
             }
@@ -305,11 +312,11 @@ struct InspectorPlaceholderView: View {
 
     private var addMarkerButton: some View {
         Button("Add") {
-            session.addAnnotationAtCurrentTime(label: markerLabel, kind: markerKind)
+            session.addAnnotationAtCurrentTime(label: markerLabel, kind: markerKindBinding.wrappedValue)
             markerLabel = ""
         }
         .buttonStyle(.borderedProminent)
-        .tint(markerKind.stripeColor)
+        .tint(markerKindBinding.wrappedValue.stripeColor)
         .disabled(session.player == nil)
     }
 

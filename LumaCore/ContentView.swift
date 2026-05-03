@@ -2,13 +2,17 @@ import SwiftUI
 import AppKit
 
 struct ContentView: View {
-    @StateObject private var session = VideoSessionManager()
-    @State private var inspectorWidth: CGFloat = 360
+    @EnvironmentObject private var session: VideoSessionManager
+    @AppStorage(AppPreferenceKey.inspectorPanelWidth) private var inspectorWidthRaw: Double = 360
     @State private var dragStartInspectorWidth: CGFloat?
     @State private var isResizingInspector = false
 
     private let inspectorMinWidth: CGFloat = 320
     private let inspectorMaxWidth: CGFloat = 560
+
+    private var inspectorWidth: CGFloat {
+        CGFloat(min(inspectorMaxWidth, max(inspectorMinWidth, inspectorWidthRaw)))
+    }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -63,13 +67,13 @@ struct ContentView: View {
                 DragGesture(minimumDistance: 0)
                     .onChanged { value in
                         if dragStartInspectorWidth == nil {
-                            dragStartInspectorWidth = inspectorWidth
+                            dragStartInspectorWidth = CGFloat(inspectorWidthRaw)
                             isResizingInspector = true
                             NSCursor.resizeLeftRight.set()
                         }
-                        let base = dragStartInspectorWidth ?? inspectorWidth
+                        let base = dragStartInspectorWidth ?? CGFloat(inspectorWidthRaw)
                         let proposed = base - value.translation.width
-                        inspectorWidth = min(inspectorMaxWidth, max(inspectorMinWidth, proposed))
+                        inspectorWidthRaw = Double(min(inspectorMaxWidth, max(inspectorMinWidth, proposed)))
                     }
                     .onEnded { _ in
                         dragStartInspectorWidth = nil
@@ -83,7 +87,7 @@ struct ContentView: View {
                 session: session,
                 panelWidth: inspectorWidth,
                 onResetLayout: {
-                    inspectorWidth = 360
+                    inspectorWidthRaw = 360
                 }
             )
                 .frame(width: inspectorWidth)
@@ -94,4 +98,5 @@ struct ContentView: View {
 
 #Preview {
     ContentView()
+        .environmentObject(VideoSessionManager())
 }

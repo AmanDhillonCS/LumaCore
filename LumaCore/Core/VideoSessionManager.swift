@@ -9,6 +9,7 @@ import Foundation
 import AVFoundation
 import Combine
 import AppKit
+import UniformTypeIdentifiers
 
 @MainActor
 final class VideoSessionManager: ObservableObject {
@@ -21,7 +22,7 @@ final class VideoSessionManager: ObservableObject {
     @Published var fileInfo: VideoFileInfo? = nil
     @Published var tracks: [TrackInfo] = []
     @Published var thumbnails: [ThumbnailItem] = []
-    @Published private(set) var thumbnailFrameCount: Int = 6
+    @Published private(set) var thumbnailFrameCount: Int
     @Published private(set) var annotations: [TimelineAnnotation] = []
     @Published private(set) var performanceTimeline: [PlaybackPerformancePoint] = []
     @Published var errorMessage: String? = nil
@@ -32,12 +33,26 @@ final class VideoSessionManager: ObservableObject {
     private var thumbnailRegenerationTask: Task<Void, Never>?
     /// Throttles live preview seeks while the user drags the timeline slider.
     private var lastPreviewScrubMono: TimeInterval = 0
+    /// Security-scoped bookmark for the loaded file (used when saving a project).
+    private var selectedVideoBookmarkData: Data?
 
-    func loadVideo(from url: URL) {
+    init() {
+        let stored = UserDefaults.standard.integer(forKey: AppPreferenceKey.thumbnailFrameCount)
+        let initial: Int
+        if stored == 0 {
+            initial = ThumbnailPreferences.default
+        } else {
+            initial = ThumbnailPreferences.clampedFrameCount(stored)
+        }
+        _thumbnailFrameCount = Published(initialValue: initial)
+    }
+
+    func loadVideo(from url: URL, restoreMarkers: [TimelineAnnotation]? = nil) {
         stopPlaybackDiagnosticsUpdates()
         thumbnailRegenerationTask?.cancel()
         lastPreviewScrubMono = 0
         selectedVideoURL = url
+        selectedVideoBookmarkData = nil
         fileInfo = nil
         tracks = []
         annotations = []
@@ -53,6 +68,20 @@ final class VideoSessionManager: ObservableObject {
                     url.stopAccessingSecurityScopedResource()
                 }
             }
+            if didAccess {
+                selectedVideoBookmarkData = try? url.bookmarkData(
+                    options: [.withSecurityScope],
+                    includingResourceValuesForKeys: nil,
+                    relativeTo: nil
+                )
+            } else {
+                selectedVideoBookmarkData = try? url.bookmarkData(
+                    options: [],
+                    includingResourceValuesForKeys: nil,
+                    relativeTo: nil
+                )
+            }
+
             let asset = AVURLAsset(url: url)
             let playerItem = AVPlayerItem(asset: asset)
             let player = AVPlayer(playerItem: playerItem)
@@ -76,7 +105,106 @@ final class VideoSessionManager: ObservableObject {
             await loadThumbnails(from: asset)
 
             startPlaybackDiagnosticsUpdates()
+
+            if let restoreMarkers {
+                let sorted = restoreMarkers.sorted { $0.timeSeconds < $1.timeSeconds }
+                annotations = sorted
+            }
         }
+    }
+
+    /// Writes the current session to JSON via a save panel.
+    func saveProjectUsingSavePanel() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        let baseName = (fileInfo?.fileName ?? "Session").replacingOccurrences(of: "/", with: "-")
+        panel.nameFieldStringValue = "\(baseName).luma.json"
+        panel.message = "Save markers, media reference, and layout preferences."
+        let response = panel.runModal()
+        guard response == .OK, let url = panel.url else { return }
+        do {
+            let data = try encodedProjectFileData()
+            try data.write(to: url, options: [.atomic])
+        } catch {
+            errorMessage = "Could not save project: \(error.localizedDescription)"
+        }
+    }
+
+    /// Opens a JSON project from disk and restores media + markers when possible.
+    func openProjectUsingOpenPanel() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.message = "Open a Luma project (.json)."
+        let response = panel.runModal()
+        guard response == .OK, let url = panel.url else { return }
+        do {
+            let data = try Data(contentsOf: url)
+            try applyProjectDocument(data: data)
+        } catch {
+            errorMessage = "Could not open project: \(error.localizedDescription)"
+        }
+    }
+
+    func encodedProjectFileData() throws -> Data {
+        let markers = annotations.map(ProjectMarker.init(from:))
+        let inspectorRaw = UserDefaults.standard.double(forKey: AppPreferenceKey.inspectorPanelWidth)
+        let inspectorPanelWidth: Double? = inspectorRaw > 0 ? inspectorRaw : nil
+        let defaultKind = UserDefaults.standard.string(forKey: AppPreferenceKey.defaultMarkerKind)
+
+        let doc = LumaProjectDocument(
+            videoBookmarkData: selectedVideoBookmarkData,
+            videoPathFallback: selectedVideoURL?.path,
+            markers: markers,
+            thumbnailFrameCount: thumbnailFrameCount,
+            inspectorPanelWidth: inspectorPanelWidth,
+            defaultMarkerKind: defaultKind
+        )
+        return try LumaProjectDocument.encodeToJSON(doc)
+    }
+
+    func applyProjectDocument(data: Data) throws {
+        let doc = try LumaProjectDocument.decodeFromJSON(data)
+        guard doc.formatVersion <= LumaProjectDocument.currentFormatVersion else {
+            throw ProjectDocumentError.unsupportedFormat(doc.formatVersion)
+        }
+
+        UserDefaults.standard.set(doc.thumbnailFrameCount, forKey: AppPreferenceKey.thumbnailFrameCount)
+        if let w = doc.inspectorPanelWidth, w > 0 {
+            UserDefaults.standard.set(w, forKey: AppPreferenceKey.inspectorPanelWidth)
+        }
+        if let kind = doc.defaultMarkerKind {
+            UserDefaults.standard.set(kind, forKey: AppPreferenceKey.defaultMarkerKind)
+        }
+
+        setThumbnailFrameCount(doc.thumbnailFrameCount)
+
+        let restoredMarkers = doc.markers.map { $0.asAnnotation() }
+        let mediaURL = try Self.resolveMediaURL(from: doc)
+        loadVideo(from: mediaURL, restoreMarkers: restoredMarkers)
+    }
+
+    private static func resolveMediaURL(from doc: LumaProjectDocument) throws -> URL {
+        if let data = doc.videoBookmarkData {
+            var stale = false
+            guard let url = try? URL(
+                resolvingBookmarkData: data,
+                options: [.withSecurityScope],
+                relativeTo: nil,
+                bookmarkDataIsStale: &stale
+            ) else {
+                throw ProjectDocumentError.bookmarkStaleOrInvalid
+            }
+            return url
+        }
+        if let path = doc.videoPathFallback, !path.isEmpty {
+            guard FileManager.default.fileExists(atPath: path) else {
+                throw ProjectDocumentError.mediaNotFound(path)
+            }
+            return URL(fileURLWithPath: path)
+        }
+        throw ProjectDocumentError.noMediaReference
     }
     
     func togglePlayPause() {
@@ -195,9 +323,10 @@ final class VideoSessionManager: ObservableObject {
     }
 
     func setThumbnailFrameCount(_ count: Int) {
-        let clamped = max(3, min(24, count))
+        let clamped = ThumbnailPreferences.clampedFrameCount(count)
         guard clamped != thumbnailFrameCount else { return }
         thumbnailFrameCount = clamped
+        UserDefaults.standard.set(clamped, forKey: AppPreferenceKey.thumbnailFrameCount)
         guard let asset else { return }
 
         thumbnailRegenerationTask?.cancel()

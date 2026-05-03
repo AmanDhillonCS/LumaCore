@@ -9,10 +9,26 @@ import SwiftUI
 
 @main
 struct LumaCoreApp: App {
+    @StateObject private var session = VideoSessionManager()
+
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .environmentObject(session)
                 .tint(.accentColor)
+        }
+        .commands {
+            CommandMenu("Project") {
+                Button("Open Project…") {
+                    session.openProjectUsingOpenPanel()
+                }
+                .keyboardShortcut("o", modifiers: [.command, .shift])
+
+                Button("Save Project…") {
+                    session.saveProjectUsingSavePanel()
+                }
+                .keyboardShortcut("s", modifiers: [.command, .shift])
+            }
         }
     }
 }

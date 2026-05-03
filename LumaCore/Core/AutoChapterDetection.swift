@@ -35,4 +35,28 @@ struct AutoChapterDetection {
         }
         return acc / Double(a.count)
     }
+
+    static func chapterRanges(
+        durationSeconds: Double,
+        chapterStartTimes: [Double]
+    ) -> [ClosedRange<Double>] {
+        guard durationSeconds.isFinite, durationSeconds > 0 else { return [] }
+        var starts = chapterStartTimes
+            .filter { $0.isFinite && $0 >= 0 && $0 < durationSeconds }
+            .sorted()
+        if starts.first != 0 {
+            starts.insert(0, at: 0)
+        }
+        guard !starts.isEmpty else { return [] }
+
+        var ranges: [ClosedRange<Double>] = []
+        for i in 0..<starts.count {
+            let start = starts[i]
+            let end = (i + 1 < starts.count) ? starts[i + 1] : durationSeconds
+            if end - start >= 0.05 {
+                ranges.append(start...end)
+            }
+        }
+        return ranges
+    }
 }

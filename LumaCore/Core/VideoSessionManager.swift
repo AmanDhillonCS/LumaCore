@@ -29,6 +29,7 @@ final class VideoSessionManager: ObservableObject {
     @Published var isScrubbing: Bool = false
     @Published private(set) var playbackDiagnostics: PlaybackDiagnosticsSnapshot?
     @Published private(set) var isGeneratingAutoChapters: Bool = false
+    @Published private(set) var isExportingAutoChapterClips: Bool = false
 
     private var diagnosticsCancellable: AnyCancellable?
     private var thumbnailRegenerationTask: Task<Void, Never>?
@@ -414,7 +415,7 @@ final class VideoSessionManager: ObservableObject {
                     return
                 }
 
-                let config = AutoChapterDetection.Configuration()
+                let config = autoChapterConfiguration()
                 let sampleInterval = max(0.4, config.sampleIntervalSeconds)
                 let sampleCount = max(2, Int(ceil(totalSeconds / sampleInterval)) + 1)
                 let generator = AVAssetImageGenerator(asset: asset)
@@ -460,6 +461,60 @@ final class VideoSessionManager: ObservableObject {
 
     func clearAutoChapters() {
         annotations.removeAll(where: isAutoChapterMarker)
+    }
+
+    func exportAutoChapterClipsUsingPanel() {
+        guard let sourceURL = selectedVideoURL, duration > 0, duration.isFinite else {
+            errorMessage = "Load a video first."
+            return
+        }
+        guard !isExportingAutoChapterClips else { return }
+
+        let chapterTimes = autoChapterStartTimes()
+        let ranges = AutoChapterDetection.chapterRanges(
+            durationSeconds: duration,
+            chapterStartTimes: chapterTimes
+        )
+        guard !ranges.isEmpty else {
+            errorMessage = "No chapters available to export."
+            return
+        }
+
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.message = "Choose a folder for scene clip exports."
+        guard panel.runModal() == .OK, let folder = panel.url else { return }
+
+        isExportingAutoChapterClips = true
+        errorMessage = "Exporting scenes…"
+
+        Task {
+            defer { isExportingAutoChapterClips = false }
+            let didAccess = sourceURL.startAccessingSecurityScopedResource()
+            defer {
+                if didAccess { sourceURL.stopAccessingSecurityScopedResource() }
+            }
+
+            let base = sourceURL.deletingPathExtension().lastPathComponent
+            do {
+                for (idx, range) in ranges.enumerated() {
+                    let clipName = String(format: "%@-scene-%02d.mp4", base, idx + 1)
+                    let output = folder.appendingPathComponent(clipName)
+                    try await VideoEditExport.exportTrimmedVideo(
+                        sourceURL: sourceURL,
+                        destinationURL: output,
+                        startSeconds: range.lowerBound,
+                        endSeconds: range.upperBound
+                    )
+                    errorMessage = "Exporting scenes… \(idx + 1)/\(ranges.count)"
+                }
+                errorMessage = "Exported \(ranges.count) scene clips."
+            } catch {
+                errorMessage = "Scene export failed: \(error.localizedDescription)"
+            }
+        }
     }
 
     func setThumbnailFrameCount(_ count: Int) {
@@ -686,6 +741,26 @@ final class VideoSessionManager: ObservableObject {
 
     private func isAutoChapterMarker(_ annotation: TimelineAnnotation) -> Bool {
         annotation.kind == .cut && annotation.label.hasPrefix("Scene ")
+    }
+
+    private func autoChapterStartTimes() -> [Double] {
+        annotations
+            .filter(isAutoChapterMarker)
+            .map(\.timeSeconds)
+            .sorted()
+    }
+
+    private func autoChapterConfiguration() -> AutoChapterDetection.Configuration {
+        var config = AutoChapterDetection.Configuration()
+        let threshold = UserDefaults.standard.double(forKey: AppPreferenceKey.autoChapterThreshold)
+        if threshold > 0 {
+            config.differenceThreshold = max(0.05, min(0.6, threshold))
+        }
+        let spacing = UserDefaults.standard.double(forKey: AppPreferenceKey.autoChapterSpacing)
+        if spacing > 0 {
+            config.minimumChapterSpacingSeconds = max(0.5, min(12, spacing))
+        }
+        return config
     }
     
     private func extractLanguage(from track: AVAssetTrack) async -> String {

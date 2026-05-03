@@ -16,6 +16,9 @@ struct InspectorPlaceholderView: View {
     @State private var editingMarkerID: UUID?
     @State private var editingLabel: String = ""
     @State private var editingKind: TimelineMarkerKind = .bookmark
+    @State private var showAutoSettings = false
+    @AppStorage(AppPreferenceKey.autoChapterThreshold) private var autoChapterThreshold: Double = 0.17
+    @AppStorage(AppPreferenceKey.autoChapterSpacing) private var autoChapterSpacing: Double = 2.0
 
     private var isCompactPanel: Bool { panelWidth < 390 }
 
@@ -140,6 +143,39 @@ struct InspectorPlaceholderView: View {
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .disabled(session.player == nil || session.isGeneratingAutoChapters)
+
+                Button("Auto Settings") {
+                    showAutoSettings.toggle()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .popover(isPresented: $showAutoSettings) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Sensitivity")
+                            .font(.caption.bold())
+                        Slider(value: $autoChapterThreshold, in: 0.08...0.35, step: 0.01)
+                        Text(String(format: "Threshold %.2f", autoChapterThreshold))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+
+                        Divider()
+                        Text("Minimum spacing")
+                            .font(.caption.bold())
+                        Slider(value: $autoChapterSpacing, in: 0.5...8.0, step: 0.5)
+                        Text(String(format: "%.1f seconds", autoChapterSpacing))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(8)
+                    .frame(width: 220)
+                }
+
+                Button("Export Scenes…") {
+                    session.exportAutoChapterClipsUsingPanel()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(session.player == nil || session.isExportingAutoChapterClips)
 
                 Button("Clear Auto") {
                     session.clearAutoChapters()

@@ -103,4 +103,16 @@ struct LumaCoreTests {
         )
         #expect(indices == [2, 4])
     }
+
+    @Test func chapterRangesIncludeZeroAndDurationEnd() {
+        let ranges = AutoChapterDetection.chapterRanges(
+            durationSeconds: 12,
+            chapterStartTimes: [3, 8]
+        )
+        #expect(ranges.count == 3)
+        #expect(ranges[0].lowerBound == 0)
+        #expect(ranges[0].upperBound == 3)
+        #expect(ranges[2].lowerBound == 8)
+        #expect(ranges[2].upperBound == 12)
+    }
 }

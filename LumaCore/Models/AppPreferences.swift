@@ -4,6 +4,8 @@ enum AppPreferenceKey {
     static let thumbnailFrameCount = "lumaCore.thumbnailFrameCount"
     static let defaultMarkerKind = "lumaCore.defaultMarkerKind"
     static let inspectorPanelWidth = "lumaCore.inspectorPanelWidth"
+    static let autoChapterThreshold = "lumaCore.autoChapterThreshold"
+    static let autoChapterSpacing = "lumaCore.autoChapterSpacing"
 }
 
 enum ThumbnailPreferences {

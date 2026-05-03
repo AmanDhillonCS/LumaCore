@@ -76,7 +76,8 @@ enum GIFExport {
     static func exportVideoToGIF(
         sourceURL: URL,
         destinationURL: URL,
-        configuration: Configuration = Configuration()
+        configuration: Configuration = Configuration(),
+        onProgress: (@Sendable (Double) -> Void)? = nil
     ) async throws -> Report {
         let asset = AVURLAsset(url: sourceURL)
         let duration = try await asset.load(.duration)
@@ -135,11 +136,15 @@ enum GIFExport {
             let time = CMTime(seconds: t, preferredTimescale: 60_000)
             let cgImage = try await image(at: time, generator: generator, maxEdge: maxEdge)
             try addFrame(cgImage, to: dest, delaySeconds: delay)
+            let p = Double(index + 1) / Double(exportedFrames)
+            onProgress?(p)
         }
 
         guard CGImageDestinationFinalize(dest) else {
             throw GIFExportError.finalizeFailed("ImageIO could not finalize the GIF (often due to memory pressure or an invalid output path).")
         }
+
+        onProgress?(1.0)
 
         return Report(
             requestedFrames: requestedFrames,

@@ -8,6 +8,7 @@ struct GIFExportView: View {
 
     @State private var sourceURL: URL?
     @State private var isExporting = false
+    @State private var exportProgress: Double = 0
     @State private var inlineError: String?
     @State private var exportInfo: String?
     @State private var maxEdge: Double = 900
@@ -36,17 +37,6 @@ struct GIFExportView: View {
                 }
 
                 Section {
-                    Slider(value: $maxEdge, in: 320...2000, step: 80) {
-                        Text("Quality")
-                    } minimumValueLabel: {
-                        Text("320").font(.caption2)
-                    } maximumValueLabel: {
-                        Text("2000").font(.caption2)
-                    }
-                    Text("Quality (pixels): up to \(Int(maxEdge)) px on the longest edge")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-
                     Slider(value: $fps, in: 4...60, step: 1) {
                         Text("FPS")
                     } minimumValueLabel: {
@@ -54,11 +44,26 @@ struct GIFExportView: View {
                     } maximumValueLabel: {
                         Text("60").font(.caption2)
                     }
-                    Text("Frames per second in the GIF (sampled from the video). Higher FPS can significantly increase file size.")
+                    Text("Quality = motion smoothness (frames sampled per second). Higher FPS increases work and usually increases file size.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text("Quality")
+                }
+
+                Section {
+                    Slider(value: $maxEdge, in: 320...2000, step: 80) {
+                        Text("Resolution")
+                    } minimumValueLabel: {
+                        Text("320").font(.caption2)
+                    } maximumValueLabel: {
+                        Text("2000").font(.caption2)
+                    }
+                    Text("Resolution = max pixels on the longest edge (aspect ratio preserved).")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } header: {
+                    Text("Resolution")
                 }
 
                 if let estimate = expectedOutputEstimate {
@@ -66,7 +71,7 @@ struct GIFExportView: View {
                         estimateRow("Duration", value: String(format: "%.1f s", estimate.durationSeconds))
                         estimateRow("Resolution", value: "\(Int(estimate.width)) × \(Int(estimate.height)) px")
                         estimateRow("Frames", value: "~\(estimate.frameCount)")
-                        estimateRow("Expected size", value: "\(readableBytes(estimate.estimatedBytes)) (\(estimate.estimatedBytes.formatted()) bytes)")
+                        estimateRow("Expected size", value: "~\(readableBytes(estimate.estimatedBytes))")
                         Text("Estimate only — final size depends on visual complexity, color changes, and motion.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -77,16 +82,20 @@ struct GIFExportView: View {
                     Button {
                         Task { await exportGIF() }
                     } label: {
-                        if isExporting {
-                            ProgressView()
-                                .controlSize(.small)
-                                .frame(maxWidth: .infinity)
-                        } else {
-                            Text("Export GIF…")
-                                .frame(maxWidth: .infinity)
-                        }
+                        Text("Export GIF…")
+                            .frame(maxWidth: .infinity)
                     }
                     .disabled(sourceURL == nil || isExporting)
+
+                    if isExporting {
+                        ProgressView(value: exportProgress, total: 1.0) {
+                            Text("Converting to GIF…")
+                        } currentValueLabel: {
+                            Text("\(Int((exportProgress * 100).rounded()))%")
+                                .monospacedDigit()
+                        }
+                        .progressViewStyle(.linear)
+                    }
                 }
 
                 if let exportInfo {
@@ -160,8 +169,12 @@ struct GIFExportView: View {
         guard panel.runModal() == .OK, let out = panel.url else { return }
 
         isExporting = true
+        exportProgress = 0
         inlineError = nil
-        defer { isExporting = false }
+        defer {
+            isExporting = false
+            exportProgress = 0
+        }
 
         let access = src.startAccessingSecurityScopedResource()
         defer {
@@ -177,12 +190,21 @@ struct GIFExportView: View {
         config.maxDurationSeconds = exportDuration
 
         do {
-            let report = try await GIFExport.exportVideoToGIF(sourceURL: src, destinationURL: out, configuration: config)
+            let report = try await GIFExport.exportVideoToGIF(
+                sourceURL: src,
+                destinationURL: out,
+                configuration: config,
+                onProgress: { value in
+                    Task { @MainActor in
+                        exportProgress = value
+                    }
+                }
+            )
             let attrs = try? FileManager.default.attributesOfItem(atPath: out.path)
             let bytes = (attrs?[.size] as? NSNumber)?.int64Value ?? 0
             let capNote = report.didCapFrames ? " (frames capped for stability)" : ""
             exportInfo =
-                "Saved \(out.lastPathComponent)\n\(bytes.formatted()) bytes (\(readableBytes(bytes)))\n\(report.exportedFrames) frames • \(String(format: "%.3f", report.delayPerFrameSeconds))s per frame\(capNote)\nQuality up to \(Int(maxEdge)) px • requested \(String(format: "%.0f", fps)) fps"
+                "Saved \(out.lastPathComponent)\n\(readableBytes(bytes))\n\(report.exportedFrames) frames • \(String(format: "%.3f", report.delayPerFrameSeconds))s per frame\(capNote)\nResolution up to \(Int(maxEdge)) px • \(String(format: "%.0f", fps)) fps"
         } catch {
             inlineError = error.localizedDescription
         }

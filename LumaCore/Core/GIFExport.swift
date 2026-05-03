@@ -8,6 +8,7 @@ enum GIFExportError: LocalizedError {
     case couldNotCreateDestination
     case noFrames
     case imageGenerationFailed
+    case finalizeFailed(String)
 
     var errorDescription: String? {
         switch self {
@@ -17,6 +18,8 @@ enum GIFExportError: LocalizedError {
             return "No frames could be extracted from the video."
         case .imageGenerationFailed:
             return "Failed to generate one or more frames."
+        case .finalizeFailed(let reason):
+            return "GIF encoding failed: \(reason)"
         }
     }
 }
@@ -25,19 +28,56 @@ enum GIFExport {
     struct Configuration: Sendable {
         /// Longest edge in pixels (maintains aspect ratio).
         var maxEdgePixels: CGFloat = 480
-        /// Target frames per second in the GIF (sampled from source).
+        /// Target frames per second in the GIF (sampled from the video).
         var framesPerSecond: Double = 8
-        /// Cap on GIF length (seconds). Set from UI to source duration by default.
+        /// Cap on GIF length (seconds).
         var maxDurationSeconds: Double = 600
-        /// Upper bound on frame count to keep file size reasonable.
-        var maxFrameCount: Int = 900
+        /// Upper bound on frame count (safety valve; export may cap further).
+        var maxFrameCount: Int = 2400
     }
 
+    struct Report: Sendable {
+        let requestedFrames: Int
+        let exportedFrames: Int
+        let durationSeconds: Double
+        let delayPerFrameSeconds: Double
+        let didCapFrames: Bool
+    }
+
+    /// Hard safety cap to avoid huge RAM spikes during ImageIO finalize.
+    private static let hardFrameCap = 2400
+
+    static func plannedFrameCount(
+        durationSeconds: Double,
+        framesPerSecond: Double,
+        configuration: Configuration
+    ) -> (frames: Int, requested: Int, didCap: Bool) {
+        let duration = max(0.0001, durationSeconds)
+        let requested = max(2, Int(ceil(duration * framesPerSecond)))
+        let capped = min(configuration.maxFrameCount, hardFrameCap, requested)
+        return (frames: max(2, capped), requested: requested, didCap: capped < requested)
+    }
+
+    static func effectiveDelayPerFrame(
+        durationSeconds: Double,
+        exportedFrames: Int,
+        requestedFrames: Int,
+        framesPerSecond: Double
+    ) -> Double {
+        guard exportedFrames > 0 else { return max(1.0 / 60.0, 1.0 / framesPerSecond) }
+        if exportedFrames < requestedFrames {
+            // Preserve overall GIF duration when we had to drop frames.
+            return durationSeconds / Double(exportedFrames)
+        }
+        return 1.0 / framesPerSecond
+    }
+
+    @discardableResult
     static func exportVideoToGIF(
         sourceURL: URL,
         destinationURL: URL,
         configuration: Configuration = Configuration()
-    ) async throws {
+    ) async throws -> Report {
         let asset = AVURLAsset(url: sourceURL)
         let duration = try await asset.load(.duration)
         var durationSeconds = CMTimeGetSeconds(duration)
@@ -46,29 +86,79 @@ enum GIFExport {
         }
         durationSeconds = min(durationSeconds, configuration.maxDurationSeconds)
 
-        let totalFrames = min(
-            configuration.maxFrameCount,
-            max(2, Int(ceil(durationSeconds * configuration.framesPerSecond)))
+        let (exportedFrames, requestedFrames, didCap) = plannedFrameCount(
+            durationSeconds: durationSeconds,
+            framesPerSecond: configuration.framesPerSecond,
+            configuration: configuration
         )
-        let step = durationSeconds / Double(max(totalFrames - 1, 1))
+
+        let delay = effectiveDelayPerFrame(
+            durationSeconds: durationSeconds,
+            exportedFrames: exportedFrames,
+            requestedFrames: requestedFrames,
+            framesPerSecond: configuration.framesPerSecond
+        )
+
+        let step = durationSeconds / Double(max(exportedFrames - 1, 1))
 
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
+        let halfStep = CMTime(seconds: step * 0.5, preferredTimescale: 60_000)
+        generator.requestedTimeToleranceBefore = halfStep
+        generator.requestedTimeToleranceAfter = halfStep
+
         let maxEdge = configuration.maxEdgePixels
 
-        var images: [CGImage] = []
-        images.reserveCapacity(totalFrames)
-
-        for index in 0..<totalFrames {
-            let t = min(Double(index) * step, durationSeconds - 0.001)
-            let time = CMTime(seconds: t, preferredTimescale: 60_000)
-            let cgImage = try await image(at: time, generator: generator, maxEdge: maxEdge)
-            images.append(cgImage)
+        if FileManager.default.fileExists(atPath: destinationURL.path) {
+            try FileManager.default.removeItem(at: destinationURL)
         }
 
-        guard !images.isEmpty else { throw GIFExportError.noFrames }
+        // Pass 0 for frame count when unknown — lets ImageIO accept streaming adds.
+        guard let dest = CGImageDestinationCreateWithURL(
+            destinationURL as CFURL,
+            UTType.gif.identifier as CFString,
+            0,
+            nil
+        ) else {
+            throw GIFExportError.couldNotCreateDestination
+        }
 
-        try writeAnimatedGIF(images: images, to: destinationURL, delayPerFrame: 1.0 / configuration.framesPerSecond)
+        let gifProps: [String: Any] = [
+            kCGImagePropertyGIFDictionary as String: [
+                kCGImagePropertyGIFLoopCount as String: 0
+            ]
+        ]
+        CGImageDestinationSetProperties(dest, gifProps as CFDictionary)
+
+        for index in 0..<exportedFrames {
+            let t = min(Double(index) * step, durationSeconds - 0.0005)
+            let time = CMTime(seconds: t, preferredTimescale: 60_000)
+            let cgImage = try await image(at: time, generator: generator, maxEdge: maxEdge)
+            try addFrame(cgImage, to: dest, delaySeconds: delay)
+        }
+
+        guard CGImageDestinationFinalize(dest) else {
+            throw GIFExportError.finalizeFailed("ImageIO could not finalize the GIF (often due to memory pressure or an invalid output path).")
+        }
+
+        return Report(
+            requestedFrames: requestedFrames,
+            exportedFrames: exportedFrames,
+            durationSeconds: durationSeconds,
+            delayPerFrameSeconds: delay,
+            didCapFrames: didCap
+        )
+    }
+
+    private static func addFrame(_ image: CGImage, to dest: CGImageDestination, delaySeconds: Double) throws {
+        let delay = max(1.0 / 240.0, delaySeconds)
+        let frameProps: [String: Any] = [
+            kCGImagePropertyGIFDictionary as String: [
+                kCGImagePropertyGIFUnclampedDelayTime as String: delay,
+                kCGImagePropertyGIFDelayTime as String: delay
+            ]
+        ]
+        CGImageDestinationAddImage(dest, image, frameProps as CFDictionary)
     }
 
     private static func image(
@@ -117,43 +207,5 @@ enum GIFExport {
         ctx.interpolationQuality = .high
         ctx.draw(image, in: CGRect(x: 0, y: 0, width: nw, height: nh))
         return ctx.makeImage() ?? image
-    }
-
-    private static func writeAnimatedGIF(images: [CGImage], to url: URL, delayPerFrame: Double) throws {
-        if FileManager.default.fileExists(atPath: url.path) {
-            try FileManager.default.removeItem(at: url)
-        }
-
-        guard let dest = CGImageDestinationCreateWithURL(
-            url as CFURL,
-            UTType.gif.identifier as CFString,
-            images.count,
-            nil
-        ) else {
-            throw GIFExportError.couldNotCreateDestination
-        }
-
-        let loopCount = 0
-        let gifProps: [String: Any] = [
-            kCGImagePropertyGIFDictionary as String: [
-                kCGImagePropertyGIFLoopCount as String: loopCount
-            ]
-        ]
-        CGImageDestinationSetProperties(dest, gifProps as CFDictionary)
-
-        let delay = max(0.02, delayPerFrame)
-        let frameProps: [String: Any] = [
-            kCGImagePropertyGIFDictionary as String: [
-                kCGImagePropertyGIFDelayTime as String: delay
-            ]
-        ]
-
-        for img in images {
-            CGImageDestinationAddImage(dest, img, frameProps as CFDictionary)
-        }
-
-        guard CGImageDestinationFinalize(dest) else {
-            throw GIFExportError.couldNotCreateDestination
-        }
     }
 }

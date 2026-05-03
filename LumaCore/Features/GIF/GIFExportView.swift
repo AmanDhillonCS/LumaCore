@@ -175,13 +175,14 @@ struct GIFExportView: View {
         config.framesPerSecond = fps
         let exportDuration = max(0.1, sourceDurationSeconds ?? config.maxDurationSeconds)
         config.maxDurationSeconds = exportDuration
-        config.maxFrameCount = min(8000, max(120, Int(ceil(exportDuration * fps))))
 
         do {
-            try await GIFExport.exportVideoToGIF(sourceURL: src, destinationURL: out, configuration: config)
+            let report = try await GIFExport.exportVideoToGIF(sourceURL: src, destinationURL: out, configuration: config)
             let attrs = try? FileManager.default.attributesOfItem(atPath: out.path)
             let bytes = (attrs?[.size] as? NSNumber)?.int64Value ?? 0
-            exportInfo = "Saved \(out.lastPathComponent) • \(bytes.formatted()) bytes (\(readableBytes(bytes))) • quality \(Int(maxEdge))px • \(Int(fps)) fps"
+            let capNote = report.didCapFrames ? " (frames capped for stability)" : ""
+            exportInfo =
+                "Saved \(out.lastPathComponent)\n\(bytes.formatted()) bytes (\(readableBytes(bytes)))\n\(report.exportedFrames) frames • \(String(format: "%.3f", report.delayPerFrameSeconds))s per frame\(capNote)\nQuality up to \(Int(maxEdge)) px • requested \(String(format: "%.0f", fps)) fps"
         } catch {
             inlineError = error.localizedDescription
         }
@@ -208,7 +209,16 @@ struct GIFExportView: View {
         else { return nil }
 
         let duration = sourceDurationSeconds
-        let frameCount = min(8000, max(2, Int(ceil(duration * fps))))
+        var cfg = GIFExport.Configuration()
+        cfg.framesPerSecond = fps
+        cfg.maxEdgePixels = CGFloat(maxEdge)
+        cfg.maxDurationSeconds = duration
+        let plan = GIFExport.plannedFrameCount(
+            durationSeconds: duration,
+            framesPerSecond: fps,
+            configuration: cfg
+        )
+        let frameCount = plan.frames
         let scaled = scaledResolution(for: sourceResolution, maxEdge: maxEdge)
         let pixelCount = max(1.0, Double(scaled.width * scaled.height))
         // Heuristic: GIF entropy and palette compression vary wildly; this stays conservative.

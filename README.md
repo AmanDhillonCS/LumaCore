@@ -6,11 +6,11 @@
 
 macOS app for working with video: inspect playback and streams, export GIFs, trim and join clips, and manage timeline markers with optional project save/load.
 
-## Streaming & media engineering (career relevance)
+## Playback, streaming, and media pipeline
 
-This codebase is meant to align with roles at **streaming and OTT companies** (e.g. **Netflix**, **Disney+**, **Amazon Prime Video**, **YouTube**, **Apple TV+**, **Twitch**, **Spotify**, **broadcast** / **MVPD** platforms) and vendors who ship **video players**, **encoders**, or **CDN**-adjacent tooling.
+LumaCore is a **native macOS client** around **AVFoundation** / **AVPlayer** for inspecting how media actually behaves on the wire and on disk: **on-demand (VOD)** files, **HTTP Live Streaming (HLS)** and other **direct `http(s)`** sources, and typical **container** / **codec** combinations you see in **OTT**, **broadcast**, and **online video** stacks.
 
-**Themes the project touches:** **VOD** and **live-style** playback, **HTTP Live Streaming (HLS)** and direct **http(s)** media URLs, **adaptive bitrate** signals (manifest vs observed bitrate), **buffering** / **rebuffering** risk, **dropped frames**, **QoE**-style diagnostics, **AVFoundation** / **AVPlayer**, **Swift** / **SwiftUI**, **macOS** desktop UX, **trim/export** workflows, and **GIF** / offline derivative media—i.e. the same problem family as **playback clients**, **encoding QA**, **streaming experimentation**, and **media pipeline** validation.
+The analysis workspace emphasizes **client-side playback quality**: **buffer health** and **ahead-of-playhead** window, **adaptive bitrate (ABR)** cues (**indicated** vs **observed** throughput where the access log exposes them), **stall** / **rebuffering** risk heuristics, **dropped video frames**, and timeline-accurate charts—useful when reasoning about **QoE**, **CDN** delivery, **packaging** / **transmuxing** issues, and **player** regressions next to **encoding** or **origin** changes. **SwiftUI** surfaces that data without pretending to be a full **origin server** or **packager**; it complements **ffprobe**, **mediainfo**, and **encoder** dashboards by staying close to the **end-user playback path**.
 
 ## Features
 

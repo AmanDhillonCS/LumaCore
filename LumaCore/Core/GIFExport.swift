@@ -27,8 +27,8 @@ enum GIFExport {
         var maxEdgePixels: CGFloat = 480
         /// Target frames per second in the GIF (sampled from source).
         var framesPerSecond: Double = 8
-        /// Hard cap on GIF length (seconds).
-        var maxDurationSeconds: Double = 20
+        /// Cap on GIF length (seconds). Set from UI to source duration by default.
+        var maxDurationSeconds: Double = 600
         /// Upper bound on frame count to keep file size reasonable.
         var maxFrameCount: Int = 900
     }

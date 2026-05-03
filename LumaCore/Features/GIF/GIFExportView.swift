@@ -19,7 +19,7 @@ struct GIFExportView: View {
         VStack(alignment: .leading, spacing: 0) {
             hubNavigationBar(
                 title: "To GIF",
-                subtitle: "Shorter clips work best. Export caps length and frame count to keep files small."
+                subtitle: "Convert with your selected quality and FPS."
             )
 
             Form {
@@ -61,10 +61,12 @@ struct GIFExportView: View {
                     Text("Quality")
                 }
 
-                if let estimate = expectedOutputEstimateText {
+                if let estimate = expectedOutputEstimate {
                     Section("Expected Output Size") {
-                        Text(estimate)
-                            .font(.body)
+                        estimateRow("Duration", value: String(format: "%.1f s", estimate.durationSeconds))
+                        estimateRow("Resolution", value: "\(Int(estimate.width)) × \(Int(estimate.height)) px")
+                        estimateRow("Frames", value: "~\(estimate.frameCount)")
+                        estimateRow("Expected size", value: "\(readableBytes(estimate.estimatedBytes)) (\(estimate.estimatedBytes.formatted()) bytes)")
                         Text("Estimate only — final size depends on visual complexity, color changes, and motion.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -171,7 +173,9 @@ struct GIFExportView: View {
         var config = GIFExport.Configuration()
         config.maxEdgePixels = CGFloat(maxEdge)
         config.framesPerSecond = fps
-        config.maxFrameCount = min(2400, max(120, Int(ceil(config.maxDurationSeconds * fps))))
+        let exportDuration = max(0.1, sourceDurationSeconds ?? config.maxDurationSeconds)
+        config.maxDurationSeconds = exportDuration
+        config.maxFrameCount = min(8000, max(120, Int(ceil(exportDuration * fps))))
 
         do {
             try await GIFExport.exportVideoToGIF(sourceURL: src, destinationURL: out, configuration: config)
@@ -190,23 +194,45 @@ struct GIFExportView: View {
         return formatter.string(fromByteCount: bytes)
     }
 
-    private var expectedOutputEstimateText: String? {
+    private var expectedOutputEstimate: (
+        durationSeconds: Double,
+        width: CGFloat,
+        height: CGFloat,
+        frameCount: Int,
+        estimatedBytes: Int64
+    )? {
         guard
             let sourceDurationSeconds,
             let sourceResolution,
             sourceDurationSeconds > 0
         else { return nil }
 
-        let duration = min(sourceDurationSeconds, 20)
-        let frameCount = min(2400, max(2, Int(ceil(duration * fps))))
+        let duration = sourceDurationSeconds
+        let frameCount = min(8000, max(2, Int(ceil(duration * fps))))
         let scaled = scaledResolution(for: sourceResolution, maxEdge: maxEdge)
-        let pixelCount = max(1, scaled.width * scaled.height)
+        let pixelCount = max(1.0, Double(scaled.width * scaled.height))
         // Heuristic: GIF entropy and palette compression vary wildly; this stays conservative.
         let entropyFactor = 0.075 + min(0.08, fps / 400.0)
-        let estimatedBytes = Int64(Double(pixelCount * frameCount) * entropyFactor)
+        let estimatedBytes = Int64(pixelCount * Double(frameCount) * entropyFactor)
 
-        let dims = "\(Int(scaled.width))x\(Int(scaled.height))"
-        return "About \(readableBytes(estimatedBytes)) (\(estimatedBytes.formatted()) bytes) at ~\(frameCount) frames, \(dims)"
+        return (
+            durationSeconds: duration,
+            width: scaled.width,
+            height: scaled.height,
+            frameCount: frameCount,
+            estimatedBytes: estimatedBytes
+        )
+    }
+
+    @ViewBuilder
+    private func estimateRow(_ label: String, value: String) -> some View {
+        HStack {
+            Text(label)
+                .foregroundStyle(.secondary)
+            Spacer()
+            Text(value)
+                .monospacedDigit()
+        }
     }
 
     private func scaledResolution(for source: CGSize, maxEdge: Double) -> CGSize {

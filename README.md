@@ -1,5 +1,7 @@
 # LumaCore
 
+![LumaCore app icon](LumaCore/Assets.xcassets/AppIcon.appiconset/AppIcon-AppStore-1024.png)
+
 macOS app for working with video: inspect playback and streams, export GIFs, trim and join clips, and manage timeline markers with optional project save/load.
 
 ## Features
@@ -33,9 +35,14 @@ Paste URLs that point **straight at media** (playlist or file). Normal website l
 | Path | Role |
 |------|------|
 | `LumaCore/` | App sources (SwiftUI views, `Core`, `Features`, `Models`, `Theme`) |
+| `LumaCore/Assets.xcassets/AppIcon.appiconset/` | App icon (all macOS sizes + 1024 for catalog / README) |
 | `LumaCoreTests/` | Unit tests |
 | `LumaCoreUITests/` | UI tests |
 | `LumaCore.xcodeproj/` | Xcode project |
+
+## App icon
+
+The icon in `Assets.xcassets` is generated artwork (glow / “luma” motif on a dark gradient). Swap PNGs in `AppIcon.appiconset` and keep `Contents.json` in sync if you redesign.
 
 ## License
 

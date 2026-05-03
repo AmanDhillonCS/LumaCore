@@ -8,7 +8,8 @@ struct GIFExportView: View {
     @State private var sourceURL: URL?
     @State private var isExporting = false
     @State private var inlineError: String?
-    @State private var maxEdge: Double = 480
+    @State private var exportInfo: String?
+    @State private var maxEdge: Double = 900
     @State private var fps: Double = 8
 
     var body: some View {
@@ -32,12 +33,12 @@ struct GIFExportView: View {
                 }
 
                 Section {
-                    Slider(value: $maxEdge, in: 240...720, step: 40) {
+                    Slider(value: $maxEdge, in: 320...2000, step: 80) {
                         Text("Size")
                     } minimumValueLabel: {
-                        Text("Small").font(.caption2)
+                        Text("320").font(.caption2)
                     } maximumValueLabel: {
-                        Text("Large").font(.caption2)
+                        Text("2000").font(.caption2)
                     }
                     Text("Max width / height: \(Int(maxEdge)) px")
                         .font(.caption)
@@ -72,8 +73,16 @@ struct GIFExportView: View {
                     }
                     .disabled(sourceURL == nil || isExporting)
                 }
+
+                if let exportInfo {
+                    Section("Last Export") {
+                        Text(exportInfo)
+                            .font(.body)
+                    }
+                }
             }
             .formStyle(.grouped)
+            .font(.title3)
 
             if let inlineError {
                 Text(inlineError)
@@ -90,19 +99,20 @@ struct GIFExportView: View {
 
     private func hubNavigationBar(title: String, subtitle: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
                 Button {
                     onBack()
                 } label: {
                     Label("Home", systemImage: "chevron.backward")
                 }
                 .buttonStyle(.bordered)
+                .controlSize(.large)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.title2)
+                        .font(.system(size: 30, weight: .semibold))
                         .fontWeight(.semibold)
                     Text(subtitle)
-                        .font(.caption)
+                        .font(.body)
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -120,6 +130,7 @@ struct GIFExportView: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         sourceURL = url
         inlineError = nil
+        exportInfo = nil
     }
 
     private func exportGIF() async {
@@ -147,8 +158,18 @@ struct GIFExportView: View {
 
         do {
             try await GIFExport.exportVideoToGIF(sourceURL: src, destinationURL: out, configuration: config)
+            let attrs = try? FileManager.default.attributesOfItem(atPath: out.path)
+            let bytes = (attrs?[.size] as? NSNumber)?.int64Value ?? 0
+            exportInfo = "Saved \(out.lastPathComponent) • \(readableBytes(bytes)) • \(Int(maxEdge))px max • \(Int(fps)) fps"
         } catch {
             inlineError = error.localizedDescription
         }
+    }
+
+    private func readableBytes(_ bytes: Int64) -> String {
+        let formatter = ByteCountFormatter()
+        formatter.allowedUnits = [.useKB, .useMB, .useGB]
+        formatter.countStyle = .file
+        return formatter.string(fromByteCount: bytes)
     }
 }

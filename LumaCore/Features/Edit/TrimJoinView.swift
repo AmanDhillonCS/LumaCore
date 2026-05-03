@@ -57,19 +57,20 @@ struct TrimJoinView: View {
 
     private func hubNavigationBar(title: String, subtitle: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
                 Button {
                     onBack()
                 } label: {
                     Label("Home", systemImage: "chevron.backward")
                 }
                 .buttonStyle(.bordered)
+                .controlSize(.large)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.title2)
+                        .font(.system(size: 30, weight: .semibold))
                         .fontWeight(.semibold)
                     Text(subtitle)
-                        .font(.caption)
+                        .font(.body)
                         .foregroundStyle(.secondary)
                 }
                 Spacer()

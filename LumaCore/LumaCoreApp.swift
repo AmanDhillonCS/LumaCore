@@ -15,7 +15,7 @@ struct LumaCoreApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(session)
-                .tint(.accentColor)
+                .tint(Color(red: 0.93, green: 0.42, blue: 0.62))
         }
         .commands {
             CommandMenu("Project") {

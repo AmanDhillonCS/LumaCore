@@ -50,8 +50,8 @@ struct FeatureHubView: View {
     private var hubBackground: some View {
         LinearGradient(
             colors: [
-                Color.accentColor.opacity(0.12),
-                Color(nsColor: .controlBackgroundColor).opacity(0.95)
+                Color(red: 0.31, green: 0.20, blue: 0.47).opacity(0.35),
+                Color(red: 0.09, green: 0.07, blue: 0.15).opacity(0.95)
             ],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
@@ -66,15 +66,15 @@ struct FeatureHubView: View {
         } label: {
             VStack(alignment: .leading, spacing: 14) {
                 Image(systemName: symbol)
-                    .font(.system(size: 34))
+                    .font(.system(size: 40))
                     .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(Color.accentColor)
                 Text(title)
-                    .font(.title2)
+                    .font(.system(size: 34, weight: .semibold))
                     .fontWeight(.semibold)
                     .foregroundStyle(.primary)
                 Text(subtitle)
-                    .font(.subheadline)
+                    .font(.title3)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .multilineTextAlignment(.leading)

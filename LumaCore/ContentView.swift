@@ -27,10 +27,18 @@ struct ContentView: View {
                 Divider()
 
                 if !session.thumbnails.isEmpty {
-                    ThumbnailStripView(thumbnails: session.thumbnails, currentTime: session.currentTime) { seconds in
-                        session.seek(to: seconds)
-                    }
-                        .frame(height: 130)
+                    ThumbnailStripView(
+                        thumbnails: session.thumbnails,
+                        currentTime: session.currentTime,
+                        frameCount: session.thumbnailFrameCount,
+                        onChangeFrameCount: { count in
+                            session.setThumbnailFrameCount(count)
+                        },
+                        onSelect: { seconds in
+                            session.seek(to: seconds)
+                        }
+                    )
+                        .frame(height: 160)
                         .background(.clear)
                 }
             }

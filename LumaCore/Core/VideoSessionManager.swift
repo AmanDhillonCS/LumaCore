@@ -21,6 +21,7 @@ final class VideoSessionManager: ObservableObject {
     @Published var fileInfo: VideoFileInfo? = nil
     @Published var tracks: [TrackInfo] = []
     @Published var thumbnails: [ThumbnailItem] = []
+    @Published private(set) var thumbnailFrameCount: Int = 6
     @Published private(set) var annotations: [TimelineAnnotation] = []
     @Published private(set) var performanceTimeline: [PlaybackPerformancePoint] = []
     @Published var errorMessage: String? = nil
@@ -28,11 +29,13 @@ final class VideoSessionManager: ObservableObject {
     @Published private(set) var playbackDiagnostics: PlaybackDiagnosticsSnapshot?
 
     private var diagnosticsCancellable: AnyCancellable?
+    private var thumbnailRegenerationTask: Task<Void, Never>?
     /// Throttles live preview seeks while the user drags the timeline slider.
     private var lastPreviewScrubMono: TimeInterval = 0
 
     func loadVideo(from url: URL) {
         stopPlaybackDiagnosticsUpdates()
+        thumbnailRegenerationTask?.cancel()
         lastPreviewScrubMono = 0
         selectedVideoURL = url
         fileInfo = nil
@@ -191,6 +194,21 @@ final class VideoSessionManager: ObservableObject {
         annotations = next
     }
 
+    func setThumbnailFrameCount(_ count: Int) {
+        let clamped = max(3, min(24, count))
+        guard clamped != thumbnailFrameCount else { return }
+        thumbnailFrameCount = clamped
+        guard let asset else { return }
+
+        thumbnailRegenerationTask?.cancel()
+        thumbnailRegenerationTask = Task { @MainActor in
+            // Debounce slider drags to avoid excessive image generation churn.
+            try? await Task.sleep(nanoseconds: 120_000_000)
+            guard !Task.isCancelled else { return }
+            await loadThumbnails(from: asset)
+        }
+    }
+
     func seek(toAnnotation annotation: TimelineAnnotation) {
         seek(to: annotation.timeSeconds)
     }
@@ -281,6 +299,7 @@ final class VideoSessionManager: ObservableObject {
     
     private func loadThumbnails(from asset: AVAsset) async {
         do {
+            if Task.isCancelled { return }
             let duration = try await asset.load(.duration)
             let totalSeconds = CMTimeGetSeconds(duration)
             
@@ -291,11 +310,12 @@ final class VideoSessionManager: ObservableObject {
             let generator = AVAssetImageGenerator(asset: asset)
             generator.appliesPreferredTrackTransform = true
             
-            let thumbnailCount = 6
+            let thumbnailCount = max(2, thumbnailFrameCount)
             var generated: [ThumbnailItem] = []
 
      
             for index in 0..<thumbnailCount {
+                if Task.isCancelled { return }
                 let progress = Double(index) / Double(thumbnailCount - 1)
                 let seconds = totalSeconds * progress
                 let time = CMTime(seconds: seconds, preferredTimescale: 600)

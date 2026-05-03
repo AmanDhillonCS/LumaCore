@@ -35,6 +35,7 @@ struct InspectorPlaceholderView: View {
                 headerRow
                 metadataCard
                 playbackCard
+                chaptersCard
                 markersCard
                 tracksCard
 
@@ -128,62 +129,6 @@ struct InspectorPlaceholderView: View {
     private var markersCard: some View {
         InspectorCard(title: "Markers") {
             HStack {
-                Button {
-                    session.generateAutoChapters()
-                } label: {
-                    if session.isGeneratingAutoChapters {
-                        ProgressView()
-                            .controlSize(.small)
-                            .frame(width: 80)
-                    } else {
-                        Text("Auto Chapters")
-                            .frame(width: 80)
-                    }
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .disabled(session.player == nil || session.isGeneratingAutoChapters)
-
-                Button("Auto Settings") {
-                    showAutoSettings.toggle()
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .popover(isPresented: $showAutoSettings) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Sensitivity")
-                            .font(.caption.bold())
-                        Slider(value: $autoChapterThreshold, in: 0.08...0.35, step: 0.01)
-                        Text(String(format: "Threshold %.2f", autoChapterThreshold))
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-
-                        Divider()
-                        Text("Minimum spacing")
-                            .font(.caption.bold())
-                        Slider(value: $autoChapterSpacing, in: 0.5...8.0, step: 0.5)
-                        Text(String(format: "%.1f seconds", autoChapterSpacing))
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(8)
-                    .frame(width: 220)
-                }
-
-                Button("Export Scenes…") {
-                    session.exportAutoChapterClipsUsingPanel()
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .disabled(session.player == nil || session.isExportingAutoChapterClips)
-
-                Button("Clear Auto") {
-                    session.clearAutoChapters()
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .disabled(session.player == nil || session.isGeneratingAutoChapters)
-
                 Spacer()
                 Menu("Export…") {
                     Button("Export JSON…") { exportMarkersJSON() }
@@ -255,6 +200,102 @@ struct InspectorPlaceholderView: View {
                 }
                 .padding(8)
                 .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 10))
+            }
+        }
+    }
+
+    private var chaptersCard: some View {
+        InspectorCard(title: "Auto Chapters") {
+            HStack(spacing: 8) {
+                Button {
+                    session.generateAutoChapters()
+                } label: {
+                    if session.isGeneratingAutoChapters {
+                        ProgressView()
+                            .controlSize(.small)
+                            .frame(width: 92)
+                    } else {
+                        Text("Generate")
+                            .frame(width: 92)
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .disabled(session.player == nil || session.isGeneratingAutoChapters)
+
+                Button("Settings") {
+                    showAutoSettings.toggle()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .popover(isPresented: $showAutoSettings) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Sensitivity")
+                            .font(.caption.bold())
+                        Slider(value: $autoChapterThreshold, in: 0.08...0.35, step: 0.01)
+                        Text(String(format: "Threshold %.2f", autoChapterThreshold))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+
+                        Divider()
+                        Text("Minimum spacing")
+                            .font(.caption.bold())
+                        Slider(value: $autoChapterSpacing, in: 0.5...8.0, step: 0.5)
+                        Text(String(format: "%.1f seconds", autoChapterSpacing))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(8)
+                    .frame(width: 220)
+                }
+
+                Spacer()
+
+                Button("Clear") { session.clearAutoChapters() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(session.autoChapterAnnotations.isEmpty || session.isGeneratingAutoChapters)
+            }
+
+            HStack(spacing: 8) {
+                Button("Export Scenes…") {
+                    session.exportAutoChapterClipsUsingPanel()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(session.autoChapterAnnotations.isEmpty || session.isExportingAutoChapterClips)
+
+                Button("Export CSV…") {
+                    session.exportAutoChapterCSVUsingPanel()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(session.autoChapterAnnotations.isEmpty)
+            }
+
+            if session.autoChapterAnnotations.isEmpty {
+                Text("No auto chapters yet.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(session.autoChapterAnnotations) { chapter in
+                        Button {
+                            session.seek(toAnnotation: chapter)
+                        } label: {
+                            HStack(spacing: 8) {
+                                Text(PlaybackTimeFormatter.controlBarString(forSeconds: chapter.timeSeconds))
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                                Text(chapter.label)
+                                    .font(.caption)
+                                Spacer()
+                            }
+                            .padding(.vertical, 4)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
             }
         }
     }

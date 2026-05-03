@@ -31,6 +31,12 @@ final class VideoSessionManager: ObservableObject {
     @Published private(set) var isGeneratingAutoChapters: Bool = false
     @Published private(set) var isExportingAutoChapterClips: Bool = false
 
+    var autoChapterAnnotations: [TimelineAnnotation] {
+        annotations
+            .filter(isAutoChapterMarker)
+            .sorted { $0.timeSeconds < $1.timeSeconds }
+    }
+
     private var diagnosticsCancellable: AnyCancellable?
     private var thumbnailRegenerationTask: Task<Void, Never>?
     /// Throttles live preview seeks while the user drags the timeline slider.
@@ -517,6 +523,31 @@ final class VideoSessionManager: ObservableObject {
         }
     }
 
+    func exportAutoChapterCSVUsingPanel() {
+        let chapters = autoChapterAnnotations
+        guard !chapters.isEmpty else {
+            errorMessage = "Generate chapters first."
+            return
+        }
+        guard let data = autoChapterCSVData() else {
+            errorMessage = "Failed to prepare chapter CSV."
+            return
+        }
+
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.commaSeparatedText, .plainText]
+        let base = (fileInfo?.fileName as NSString?)?.deletingPathExtension ?? "chapters"
+        panel.nameFieldStringValue = "\(base)-chapters.csv"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+
+        do {
+            try data.write(to: url, options: .atomic)
+            errorMessage = "Exported chapter CSV."
+        } catch {
+            errorMessage = "Could not save chapter CSV: \(error.localizedDescription)"
+        }
+    }
+
     func setThumbnailFrameCount(_ count: Int) {
         let clamped = ThumbnailPreferences.clampedFrameCount(count)
         guard clamped != thumbnailFrameCount else { return }
@@ -744,10 +775,7 @@ final class VideoSessionManager: ObservableObject {
     }
 
     private func autoChapterStartTimes() -> [Double] {
-        annotations
-            .filter(isAutoChapterMarker)
-            .map(\.timeSeconds)
-            .sorted()
+        autoChapterAnnotations.map(\.timeSeconds)
     }
 
     private func autoChapterConfiguration() -> AutoChapterDetection.Configuration {
@@ -761,6 +789,17 @@ final class VideoSessionManager: ObservableObject {
             config.minimumChapterSpacingSeconds = max(0.5, min(12, spacing))
         }
         return config
+    }
+
+    private func autoChapterCSVData() -> Data? {
+        let chapters = autoChapterAnnotations
+        guard !chapters.isEmpty else { return nil }
+        var lines = ["index,timeSeconds,label"]
+        for (index, chapter) in chapters.enumerated() {
+            let escaped = chapter.label.replacingOccurrences(of: "\"", with: "\"\"")
+            lines.append(String(format: "%d,%.3f,\"%@\"", index + 1, chapter.timeSeconds, escaped))
+        }
+        return lines.joined(separator: "\n").data(using: .utf8)
     }
     
     private func extractLanguage(from track: AVAssetTrack) async -> String {

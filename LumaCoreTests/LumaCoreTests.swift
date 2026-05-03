@@ -115,4 +115,18 @@ struct LumaCoreTests {
         #expect(ranges[2].lowerBound == 8)
         #expect(ranges[2].upperBound == 12)
     }
+
+    @Test func chapterRangesIgnoreDuplicateStarts() {
+        let ranges = AutoChapterDetection.chapterRanges(
+            durationSeconds: 10,
+            chapterStartTimes: [0, 0, 2, 2, 7]
+        )
+        #expect(ranges.count == 3)
+        #expect(ranges[0].lowerBound == 0)
+        #expect(ranges[0].upperBound == 2)
+        #expect(ranges[1].lowerBound == 2)
+        #expect(ranges[1].upperBound == 7)
+        #expect(ranges[2].lowerBound == 7)
+        #expect(ranges[2].upperBound == 10)
+    }
 }

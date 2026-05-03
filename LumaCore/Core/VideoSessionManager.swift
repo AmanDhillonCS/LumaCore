@@ -443,10 +443,10 @@ final class VideoSessionManager: ObservableObject {
                 }
 
                 let minSpacingSamples = Int(ceil(config.minimumChapterSpacingSeconds / sampleInterval))
-                let cutIndices = AutoChapterDetection.detectChapterSampleIndices(
+                let cutIndices = chooseAutoChapterCutIndices(
                     signatures: signatures,
-                    threshold: config.differenceThreshold,
-                    minimumSpacingSamples: max(1, minSpacingSamples)
+                    minimumSpacingSamples: max(1, minSpacingSamples),
+                    configuredThreshold: config.differenceThreshold
                 )
 
                 let chapterTimes = cutIndices
@@ -455,10 +455,10 @@ final class VideoSessionManager: ObservableObject {
                     .filter { $0 < totalSeconds }
 
                 applyAutoChapterMarkers(times: chapterTimes)
-                let count = chapterTimes.count
-                errorMessage = count == 0
-                    ? "No major scene changes found."
-                    : "Generated \(count) auto chapters."
+                let count = chapterTimes.count + 1 // includes Scene 1 at time zero
+                errorMessage = chapterTimes.isEmpty
+                    ? "Generated 1 chapter (no strong cuts found)."
+                    : "Generated \(count) chapters."
             } catch {
                 errorMessage = "Auto chapter generation failed: \(error.localizedDescription)"
             }
@@ -758,7 +758,8 @@ final class VideoSessionManager: ObservableObject {
     private func applyAutoChapterMarkers(times: [Double]) {
         var next = annotations
         next.removeAll(where: isAutoChapterMarker)
-        for (idx, second) in times.enumerated() {
+        let sceneStartTimes = [0.0] + times
+        for (idx, second) in sceneStartTimes.enumerated() {
             let chapter = TimelineAnnotation(
                 timeSeconds: second,
                 label: "Scene \(idx + 1)",
@@ -789,6 +790,26 @@ final class VideoSessionManager: ObservableObject {
             config.minimumChapterSpacingSeconds = max(0.5, min(12, spacing))
         }
         return config
+    }
+
+    private func chooseAutoChapterCutIndices(
+        signatures: [[Double]],
+        minimumSpacingSamples: Int,
+        configuredThreshold: Double
+    ) -> [Int] {
+        let candidates = [configuredThreshold, 0.14, 0.12, 0.10, 0.08]
+        for raw in candidates {
+            let threshold = max(0.05, min(0.6, raw))
+            let result = AutoChapterDetection.detectChapterSampleIndices(
+                signatures: signatures,
+                threshold: threshold,
+                minimumSpacingSamples: minimumSpacingSamples
+            )
+            if !result.isEmpty {
+                return result
+            }
+        }
+        return []
     }
 
     private func autoChapterCSVData() -> Data? {

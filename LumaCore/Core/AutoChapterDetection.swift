@@ -44,6 +44,12 @@ struct AutoChapterDetection {
         var starts = chapterStartTimes
             .filter { $0.isFinite && $0 >= 0 && $0 < durationSeconds }
             .sorted()
+        starts = starts.reduce(into: []) { partial, value in
+            if let last = partial.last, abs(last - value) < 0.0001 {
+                return
+            }
+            partial.append(value)
+        }
         if starts.first != 0 {
             starts.insert(0, at: 0)
         }

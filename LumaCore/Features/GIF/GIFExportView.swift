@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import AVFoundation
 import UniformTypeIdentifiers
 
 struct GIFExportView: View {
@@ -11,6 +12,8 @@ struct GIFExportView: View {
     @State private var exportInfo: String?
     @State private var maxEdge: Double = 900
     @State private var fps: Double = 8
+    @State private var sourceDurationSeconds: Double?
+    @State private var sourceResolution: CGSize?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -44,18 +47,28 @@ struct GIFExportView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
 
-                    Slider(value: $fps, in: 4...15, step: 1) {
+                    Slider(value: $fps, in: 4...60, step: 1) {
                         Text("FPS")
                     } minimumValueLabel: {
                         Text("4").font(.caption2)
                     } maximumValueLabel: {
-                        Text("15").font(.caption2)
+                        Text("60").font(.caption2)
                     }
-                    Text("Frames per second in the GIF (sampled from the video).")
+                    Text("Frames per second in the GIF (sampled from the video). Higher FPS can significantly increase file size.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text("Quality")
+                }
+
+                if let estimate = expectedOutputEstimateText {
+                    Section("Expected Output Size") {
+                        Text(estimate)
+                            .font(.body)
+                        Text("Estimate only — final size depends on visual complexity, color changes, and motion.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
 
                 Section {
@@ -131,6 +144,9 @@ struct GIFExportView: View {
         sourceURL = url
         inlineError = nil
         exportInfo = nil
+        Task {
+            await loadSourceMetadata(from: url)
+        }
     }
 
     private func exportGIF() async {
@@ -155,6 +171,7 @@ struct GIFExportView: View {
         var config = GIFExport.Configuration()
         config.maxEdgePixels = CGFloat(maxEdge)
         config.framesPerSecond = fps
+        config.maxFrameCount = min(2400, max(120, Int(ceil(config.maxDurationSeconds * fps))))
 
         do {
             try await GIFExport.exportVideoToGIF(sourceURL: src, destinationURL: out, configuration: config)
@@ -171,5 +188,66 @@ struct GIFExportView: View {
         formatter.allowedUnits = [.useKB, .useMB, .useGB]
         formatter.countStyle = .file
         return formatter.string(fromByteCount: bytes)
+    }
+
+    private var expectedOutputEstimateText: String? {
+        guard
+            let sourceDurationSeconds,
+            let sourceResolution,
+            sourceDurationSeconds > 0
+        else { return nil }
+
+        let duration = min(sourceDurationSeconds, 20)
+        let frameCount = min(2400, max(2, Int(ceil(duration * fps))))
+        let scaled = scaledResolution(for: sourceResolution, maxEdge: maxEdge)
+        let pixelCount = max(1, scaled.width * scaled.height)
+        // Heuristic: GIF entropy and palette compression vary wildly; this stays conservative.
+        let entropyFactor = 0.075 + min(0.08, fps / 400.0)
+        let estimatedBytes = Int64(Double(pixelCount * frameCount) * entropyFactor)
+
+        let dims = "\(Int(scaled.width))x\(Int(scaled.height))"
+        return "About \(readableBytes(estimatedBytes)) (\(estimatedBytes.formatted()) bytes) at ~\(frameCount) frames, \(dims)"
+    }
+
+    private func scaledResolution(for source: CGSize, maxEdge: Double) -> CGSize {
+        let w = max(1, source.width)
+        let h = max(1, source.height)
+        let longest = max(w, h)
+        guard longest > maxEdge else { return CGSize(width: w, height: h) }
+        let scale = maxEdge / longest
+        return CGSize(width: (w * scale).rounded(), height: (h * scale).rounded())
+    }
+
+    private func loadSourceMetadata(from url: URL) async {
+        let access = url.startAccessingSecurityScopedResource()
+        defer {
+            if access {
+                url.stopAccessingSecurityScopedResource()
+            }
+        }
+
+        let asset = AVURLAsset(url: url)
+        do {
+            let duration = try await asset.load(.duration)
+            let seconds = CMTimeGetSeconds(duration)
+            let tracks = try await asset.loadTracks(withMediaType: .video)
+            let resolution: CGSize?
+            if let track = tracks.first {
+                let natural = try await track.load(.naturalSize)
+                resolution = CGSize(width: abs(natural.width), height: abs(natural.height))
+            } else {
+                resolution = nil
+            }
+
+            await MainActor.run {
+                sourceDurationSeconds = seconds.isFinite ? seconds : nil
+                sourceResolution = resolution
+            }
+        } catch {
+            await MainActor.run {
+                sourceDurationSeconds = nil
+                sourceResolution = nil
+            }
+        }
     }
 }

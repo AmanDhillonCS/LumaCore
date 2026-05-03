@@ -30,7 +30,7 @@ enum GIFExport {
         /// Hard cap on GIF length (seconds).
         var maxDurationSeconds: Double = 20
         /// Upper bound on frame count to keep file size reasonable.
-        var maxFrameCount: Int = 120
+        var maxFrameCount: Int = 900
     }
 
     static func exportVideoToGIF(

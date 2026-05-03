@@ -119,7 +119,7 @@ final class VideoSessionManager: ObservableObject {
         panel.allowedContentTypes = [.json]
         let baseName = (fileInfo?.fileName ?? "Session").replacingOccurrences(of: "/", with: "-")
         panel.nameFieldStringValue = "\(baseName).luma.json"
-        panel.message = "Save markers, media reference, and layout preferences."
+        panel.message = "Saves markers and layout. Includes a security-scoped link to the video when one is loaded."
         let response = panel.runModal()
         guard response == .OK, let url = panel.url else { return }
         do {
@@ -181,8 +181,74 @@ final class VideoSessionManager: ObservableObject {
         setThumbnailFrameCount(doc.thumbnailFrameCount)
 
         let restoredMarkers = doc.markers.map { $0.asAnnotation() }
-        let mediaURL = try Self.resolveMediaURL(from: doc)
-        loadVideo(from: mediaURL, restoreMarkers: restoredMarkers)
+        let hadMediaReference =
+            doc.videoBookmarkData != nil
+            || !(doc.videoPathFallback?.isEmpty ?? true)
+
+        do {
+            let mediaURL = try Self.resolveMediaURL(from: doc)
+            loadVideo(from: mediaURL, restoreMarkers: restoredMarkers)
+        } catch let error as ProjectDocumentError {
+            switch error {
+            case .noMediaReference:
+                clearLoadedMediaAndApplyMarkersOnly(restoredMarkers)
+                if !restoredMarkers.isEmpty {
+                    errorMessage = "Restored markers and preferences. Use Browse Files to attach video."
+                }
+            case .bookmarkStaleOrInvalid, .mediaNotFound:
+                offerVideoRelink(restoredMarkers: restoredMarkers, hadMediaReference: hadMediaReference)
+            case .unsupportedFormat:
+                throw error
+            }
+        }
+    }
+
+    /// Clears the player and keeps only marker state (e.g. markers-only project or relink cancelled).
+    private func clearLoadedMediaAndApplyMarkersOnly(_ markers: [TimelineAnnotation]) {
+        stopPlaybackDiagnosticsUpdates()
+        thumbnailRegenerationTask?.cancel()
+        lastPreviewScrubMono = 0
+        selectedVideoURL = nil
+        selectedVideoBookmarkData = nil
+        asset = nil
+        player = nil
+        fileInfo = nil
+        tracks = []
+        thumbnails = []
+        performanceTimeline = []
+        playbackDiagnostics = nil
+        duration = 0
+        currentTime = 0
+        isPlaying = false
+        isScrubbing = false
+        errorMessage = nil
+        let sorted = markers.sorted { $0.timeSeconds < $1.timeSeconds }
+        annotations = sorted
+    }
+
+    private func offerVideoRelink(restoredMarkers: [TimelineAnnotation], hadMediaReference: Bool) {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.movie]
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.message =
+            hadMediaReference
+            ? "The project's video is missing or has moved. Choose the media file to reload, or Cancel to keep markers only."
+            : "Choose a media file to continue."
+
+        let response = panel.runModal()
+        if response == .OK, let url = panel.url {
+            loadVideo(from: url, restoreMarkers: restoredMarkers)
+            errorMessage = nil
+        } else {
+            clearLoadedMediaAndApplyMarkersOnly(restoredMarkers)
+            if restoredMarkers.isEmpty {
+                errorMessage = "Could not locate the project's video."
+            } else {
+                errorMessage =
+                    "Restored \(restoredMarkers.count) markers without video. Use Browse Files when you're ready."
+            }
+        }
     }
 
     private static func resolveMediaURL(from doc: LumaProjectDocument) throws -> URL {
@@ -195,6 +261,9 @@ final class VideoSessionManager: ObservableObject {
                 bookmarkDataIsStale: &stale
             ) else {
                 throw ProjectDocumentError.bookmarkStaleOrInvalid
+            }
+            guard FileManager.default.fileExists(atPath: url.path) else {
+                throw ProjectDocumentError.mediaNotFound(url.path)
             }
             return url
         }

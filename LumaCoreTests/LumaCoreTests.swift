@@ -4,6 +4,7 @@
 //
 
 import Testing
+import Foundation
 @testable import LumaCore
 
 struct LumaCoreTests {
@@ -57,5 +58,25 @@ struct LumaCoreTests {
         #expect(restored.timeSeconds == original.timeSeconds)
         #expect(restored.label == original.label)
         #expect(restored.kind == original.kind)
+    }
+
+    /// Project files can omit media entirely (markers + prefs export).
+    @Test func projectDocumentEncodesMarkersWithoutMediaReference() throws {
+        let doc = LumaProjectDocument(
+            videoBookmarkData: nil,
+            videoPathFallback: nil,
+            markers: [
+                ProjectMarker(id: UUID(), timeSeconds: 1, label: "A", kind: "bookmark")
+            ],
+            thumbnailFrameCount: 8,
+            inspectorPanelWidth: nil,
+            defaultMarkerKind: "note"
+        )
+        let data = try LumaProjectDocument.encodeToJSON(doc)
+        let decoded = try LumaProjectDocument.decodeFromJSON(data)
+        #expect(decoded.videoBookmarkData == nil)
+        #expect(decoded.videoPathFallback == nil)
+        #expect(decoded.markers.count == 1)
+        #expect(decoded.defaultMarkerKind == "note")
     }
 }

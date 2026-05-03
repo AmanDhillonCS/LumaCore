@@ -180,6 +180,8 @@ final class VideoSessionManager: ObservableObject {
 
         setThumbnailFrameCount(doc.thumbnailFrameCount)
 
+        NotificationCenter.default.post(name: .lumaSwitchToAnalysis, object: nil)
+
         let restoredMarkers = doc.markers.map { $0.asAnnotation() }
         let hadMediaReference =
             doc.videoBookmarkData != nil

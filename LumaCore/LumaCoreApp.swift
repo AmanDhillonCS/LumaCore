@@ -13,7 +13,7 @@ struct LumaCoreApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            RootView()
                 .environmentObject(session)
                 .tint(.accentColor)
         }
@@ -28,6 +28,18 @@ struct LumaCoreApp: App {
                     session.saveProjectUsingSavePanel()
                 }
                 .keyboardShortcut("s", modifiers: [.command, .shift])
+            }
+
+            CommandMenu("Navigate") {
+                Button("Home") {
+                    NotificationCenter.default.post(name: .lumaSwitchToHub, object: nil)
+                }
+                .keyboardShortcut("h", modifiers: [.command, .shift])
+
+                Button("Analysis workspace") {
+                    NotificationCenter.default.post(name: .lumaSwitchToAnalysis, object: nil)
+                }
+                .keyboardShortcut("1", modifiers: [.command, .shift])
             }
         }
     }

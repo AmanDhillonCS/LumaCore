@@ -1,8 +1,16 @@
 # LumaCore
 
-![LumaCore app icon](LumaCore/Assets.xcassets/AppIcon.appiconset/AppIcon-AppStore-1024.png)
+<p align="center">
+  <img src="LumaCore/Assets.xcassets/AppIcon.appiconset/AppIcon-AppStore-1024.png" alt="LumaCore app icon" width="120" height="120" />
+</p>
 
 macOS app for working with video: inspect playback and streams, export GIFs, trim and join clips, and manage timeline markers with optional project save/load.
+
+## Streaming & media engineering (career relevance)
+
+This codebase is meant to align with roles at **streaming and OTT companies** (e.g. **Netflix**, **Disney+**, **Amazon Prime Video**, **YouTube**, **Apple TV+**, **Twitch**, **Spotify**, **broadcast** / **MVPD** platforms) and vendors who ship **video players**, **encoders**, or **CDN**-adjacent tooling.
+
+**Themes the project touches:** **VOD** and **live-style** playback, **HTTP Live Streaming (HLS)** and direct **http(s)** media URLs, **adaptive bitrate** signals (manifest vs observed bitrate), **buffering** / **rebuffering** risk, **dropped frames**, **QoE**-style diagnostics, **AVFoundation** / **AVPlayer**, **Swift** / **SwiftUI**, **macOS** desktop UX, **trim/export** workflows, and **GIF** / offline derivative media—i.e. the same problem family as **playback clients**, **encoding QA**, **streaming experimentation**, and **media pipeline** validation.
 
 ## Features
 

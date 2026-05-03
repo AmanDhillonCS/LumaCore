@@ -34,13 +34,13 @@ struct GIFExportView: View {
 
                 Section {
                     Slider(value: $maxEdge, in: 320...2000, step: 80) {
-                        Text("Size")
+                        Text("Quality")
                     } minimumValueLabel: {
                         Text("320").font(.caption2)
                     } maximumValueLabel: {
                         Text("2000").font(.caption2)
                     }
-                    Text("Max width / height: \(Int(maxEdge)) px")
+                    Text("Quality (pixels): up to \(Int(maxEdge)) px on the longest edge")
                         .font(.caption)
                         .foregroundStyle(.secondary)
 
@@ -75,7 +75,7 @@ struct GIFExportView: View {
                 }
 
                 if let exportInfo {
-                    Section("Last Export") {
+                    Section("Last Export Size") {
                         Text(exportInfo)
                             .font(.body)
                     }
@@ -160,7 +160,7 @@ struct GIFExportView: View {
             try await GIFExport.exportVideoToGIF(sourceURL: src, destinationURL: out, configuration: config)
             let attrs = try? FileManager.default.attributesOfItem(atPath: out.path)
             let bytes = (attrs?[.size] as? NSNumber)?.int64Value ?? 0
-            exportInfo = "Saved \(out.lastPathComponent) • \(readableBytes(bytes)) • \(Int(maxEdge))px max • \(Int(fps)) fps"
+            exportInfo = "Saved \(out.lastPathComponent) • \(bytes.formatted()) bytes (\(readableBytes(bytes))) • quality \(Int(maxEdge))px • \(Int(fps)) fps"
         } catch {
             inlineError = error.localizedDescription
         }

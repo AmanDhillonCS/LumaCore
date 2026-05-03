@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct FeatureHubView: View {
+    let selectedTheme: AppTheme
+    let onThemeSelected: (AppTheme) -> Void
     let onSelect: (AppRoute) -> Void
 
     var body: some View {
@@ -15,6 +17,19 @@ struct FeatureHubView: View {
                         .foregroundStyle(.secondary)
                 }
                 .padding(.top, 32)
+
+                HStack(spacing: 10) {
+                    Text("Theme")
+                        .font(.title3.weight(.semibold))
+                    ForEach(AppTheme.allCases) { theme in
+                        Button(theme.title) {
+                            onThemeSelected(theme)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(theme == selectedTheme ? theme.tint : .secondary.opacity(0.35))
+                        .foregroundStyle(theme == selectedTheme ? .white : .primary)
+                    }
+                }
 
                 LazyVGrid(
                     columns: [GridItem(.adaptive(minimum: 280), spacing: 20, alignment: .top)],
@@ -50,8 +65,8 @@ struct FeatureHubView: View {
     private var hubBackground: some View {
         LinearGradient(
             colors: [
-                Color(red: 0.31, green: 0.20, blue: 0.47).opacity(0.35),
-                Color(red: 0.09, green: 0.07, blue: 0.15).opacity(0.95)
+                selectedTheme.hubGradientTop,
+                selectedTheme.hubGradientBottom
             ],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
@@ -96,6 +111,10 @@ struct FeatureHubView: View {
 }
 
 #Preview {
-    FeatureHubView { _ in }
+    FeatureHubView(
+        selectedTheme: .sunset,
+        onThemeSelected: { _ in },
+        onSelect: { _ in }
+    )
         .frame(width: 900, height: 600)
 }

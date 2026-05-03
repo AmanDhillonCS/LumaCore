@@ -10,12 +10,17 @@ import SwiftUI
 @main
 struct LumaCoreApp: App {
     @StateObject private var session = VideoSessionManager()
+    @AppStorage(AppPreferenceKey.theme) private var themeRawValue: String = AppTheme.sunset.rawValue
+
+    private var selectedTheme: AppTheme {
+        AppTheme(rawValue: themeRawValue) ?? .sunset
+    }
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environmentObject(session)
-                .tint(Color(red: 0.93, green: 0.42, blue: 0.62))
+                .tint(selectedTheme.tint)
         }
         .commands {
             CommandMenu("Project") {

@@ -21,7 +21,7 @@ struct RootView: View {
                     onSelect: { route = $0 }
                 )
             case .analysis:
-                ContentView()
+                ContentView(onHome: { route = .hub })
             case .gifExport:
                 GIFExportView {
                     route = .hub

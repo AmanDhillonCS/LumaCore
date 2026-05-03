@@ -13,4 +13,6 @@ struct PlaybackDiagnosticsSnapshot: Equatable {
     var droppedVideoFrames: Int?
     /// From AVPlayerItemAccessLog when available.
     var indicatedBitrateMbps: Double?
+    /// From AVPlayerItemAccessLog when available (measured throughput).
+    var observedBitrateMbps: Double?
 }

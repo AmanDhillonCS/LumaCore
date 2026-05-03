@@ -213,7 +213,7 @@ struct TrimJoinView: View {
 
     private func pickTrimVideo() {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.movie, .mpeg4Movie, .quickTimeMovie, .avi]
+        panel.allowedContentTypes = SupportedVideoImporterTypes.openPanelVideoTypes
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
@@ -271,7 +271,7 @@ struct TrimJoinView: View {
 
     private func addJoinClips() {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.movie, .mpeg4Movie, .quickTimeMovie, .avi]
+        panel.allowedContentTypes = SupportedVideoImporterTypes.openPanelVideoTypes
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = true
         guard panel.runModal() == .OK else { return }

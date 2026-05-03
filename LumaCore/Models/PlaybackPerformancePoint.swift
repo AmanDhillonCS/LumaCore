@@ -6,5 +6,6 @@ struct PlaybackPerformancePoint: Identifiable, Equatable {
     let playbackTime: Double
     let bufferAheadSeconds: Double
     let indicatedBitrateMbps: Double?
+    let observedBitrateMbps: Double?
     let droppedFrames: Int?
 }

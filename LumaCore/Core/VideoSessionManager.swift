@@ -55,6 +55,63 @@ final class VideoSessionManager: ObservableObject {
         _thumbnailFrameCount = Published(initialValue: initial)
     }
 
+    /// Clears the current file or stream, markers, thumbnails, and diagnostics so you can load another source.
+    func endMediaSession() {
+        clearLoadedMediaAndApplyMarkersOnly([])
+    }
+
+    /// Loads an http(s) stream (e.g. HLS `.m3u8`) for analysis and quality readouts.
+    func loadVideo(fromRemoteURLString raw: String) {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            errorMessage = "Enter a stream URL."
+            return
+        }
+        guard let url = URL(string: trimmed), let scheme = url.scheme?.lowercased() else {
+            errorMessage = "That URL is not valid."
+            return
+        }
+        guard scheme == "http" || scheme == "https" else {
+            errorMessage = "Only http and https streams are supported."
+            return
+        }
+        if let message = Self.validationMessageIfWatchPageOnly(url) {
+            errorMessage = message
+            return
+        }
+        loadVideo(from: url)
+    }
+
+    /// Watch-site “open in browser” links are HTML, not media. AVPlayer needs a direct playlist or file URL.
+    private static func validationMessageIfWatchPageOnly(_ url: URL) -> String? {
+        let host = url.host?.lowercased() ?? ""
+        let absolute = url.absoluteString.lowercased()
+        let path = url.path.lowercased()
+
+        if absolute.contains(".m3u8") || absolute.contains(".mpd") {
+            return nil
+        }
+
+        if host.contains("twitch.tv") {
+            return "That Twitch URL is a web page (the channel in a browser), not a stream file. LumaCore needs a direct playlist URL, usually ending in .m3u8. Twitch does not publish those for third-party apps from a channel link alone—use Open Video… for a recording or VOD file, or paste an .m3u8 from a source you control."
+        }
+
+        if host.contains("youtube.com") || host.contains("youtu.be") {
+            if path.contains("/watch") || path.contains("/live") || path.contains("/shorts/") || host.contains("youtu.be") {
+                return "YouTube watch or share links are web pages, not direct streams. Use Open Video… for a file, or paste a direct HLS/media URL from a source that exposes one."
+            }
+        }
+
+        if host.contains("vimeo.com"), path.hasPrefix("/") {
+            let isDigits = path.split(separator: "/").first.map { $0.allSatisfy(\.isNumber) } ?? false
+            if isDigits, !absolute.contains("m3u8") {
+                return "Vimeo watch pages are not direct stream URLs. Use a direct .m3u8 or media link if your account provides one, or Open Video… for a file."
+            }
+        }
+
+        return nil
+    }
+
     func loadVideo(from url: URL, restoreMarkers: [TimelineAnnotation]? = nil) {
         stopPlaybackDiagnosticsUpdates()
         thumbnailRegenerationTask?.cancel()
@@ -68,8 +125,10 @@ final class VideoSessionManager: ObservableObject {
         errorMessage = nil
         asset = nil
         player = nil
+        isPlaying = false
         
         Task {
+            let isRemoteStream = ["http", "https"].contains(url.scheme?.lowercased() ?? "")
             let didAccess = url.startAccessingSecurityScopedResource()
             defer {
                 if didAccess {
@@ -82,7 +141,7 @@ final class VideoSessionManager: ObservableObject {
                     includingResourceValuesForKeys: nil,
                     relativeTo: nil
                 )
-            } else {
+            } else if !isRemoteStream {
                 selectedVideoBookmarkData = try? url.bookmarkData(
                     options: [],
                     includingResourceValuesForKeys: nil,
@@ -90,13 +149,25 @@ final class VideoSessionManager: ObservableObject {
                 )
             }
 
-            let asset = AVURLAsset(url: url)
+            let asset: AVURLAsset
+            if isRemoteStream {
+                asset = AVURLAsset(
+                    url: url,
+                    options: [AVURLAssetPreferPreciseDurationAndTimingKey: false]
+                )
+            } else {
+                asset = AVURLAsset(url: url)
+            }
             let playerItem = AVPlayerItem(asset: asset)
+            if isRemoteStream {
+                playerItem.preferredForwardBufferDuration = 8
+            }
             let player = AVPlayer(playerItem: playerItem)
             self.asset = asset
             self.player = player
             let duration = try? await asset.load(.duration)
-            self.duration = CMTimeGetSeconds(duration ?? .zero)
+            let rawSeconds = CMTimeGetSeconds(duration ?? .zero)
+            self.duration = rawSeconds.isFinite && rawSeconds > 0 ? rawSeconds : 0
             // ~30 Hz keeps the slider in sync with playback without hammering SwiftUI.
             let interval = CMTime(seconds: 1.0 / 30.0, preferredTimescale: 60_000)
 
@@ -161,9 +232,13 @@ final class VideoSessionManager: ObservableObject {
         let inspectorPanelWidth: Double? = inspectorRaw > 0 ? inspectorRaw : nil
         let defaultKind = UserDefaults.standard.string(forKey: AppPreferenceKey.defaultMarkerKind)
 
+        let pathFallback = selectedVideoURL.map { u -> String in
+            if u.isFileURL { return u.path }
+            return u.absoluteString
+        }
         let doc = LumaProjectDocument(
             videoBookmarkData: selectedVideoBookmarkData,
-            videoPathFallback: selectedVideoURL?.path,
+            videoPathFallback: pathFallback,
             markers: markers,
             thumbnailFrameCount: thumbnailFrameCount,
             inspectorPanelWidth: inspectorPanelWidth,
@@ -238,7 +313,7 @@ final class VideoSessionManager: ObservableObject {
 
     private func offerVideoRelink(restoredMarkers: [TimelineAnnotation], hadMediaReference: Bool) {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.movie]
+        panel.allowedContentTypes = SupportedVideoImporterTypes.openPanelVideoTypes
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
         panel.message =
@@ -278,6 +353,13 @@ final class VideoSessionManager: ObservableObject {
             return url
         }
         if let path = doc.videoPathFallback, !path.isEmpty {
+            let lower = path.lowercased()
+            if lower.hasPrefix("http://") || lower.hasPrefix("https://") {
+                guard let remote = URL(string: path) else {
+                    throw ProjectDocumentError.mediaNotFound(path)
+                }
+                return remote
+            }
             guard FileManager.default.fileExists(atPath: path) else {
                 throw ProjectDocumentError.mediaNotFound(path)
             }
@@ -922,6 +1004,8 @@ final class VideoSessionManager: ObservableObject {
         let access = item.accessLog()?.events.last
         let droppedFrames = access.map { Int($0.numberOfDroppedVideoFrames) }
         let indicatedBitrateMbps = access.map { $0.indicatedBitrate / 1_000_000.0 }
+        let observedRaw = access?.observedBitrate ?? 0
+        let observedBitrateMbps: Double? = observedRaw > 0 ? observedRaw / 1_000_000.0 : nil
 
         let snapshot = PlaybackDiagnosticsSnapshot(
             itemStatusDescription: statusText,
@@ -931,7 +1015,8 @@ final class VideoSessionManager: ObservableObject {
             bufferAheadSeconds: ahead,
             bufferedRanges: ranges,
             droppedVideoFrames: droppedFrames,
-            indicatedBitrateMbps: indicatedBitrateMbps
+            indicatedBitrateMbps: indicatedBitrateMbps,
+            observedBitrateMbps: observedBitrateMbps
         )
 
         if snapshot != playbackDiagnostics {
@@ -942,6 +1027,7 @@ final class VideoSessionManager: ObservableObject {
             playbackTime: currentTime,
             bufferAheadSeconds: ahead,
             indicatedBitrateMbps: indicatedBitrateMbps,
+            observedBitrateMbps: observedBitrateMbps,
             droppedFrames: droppedFrames
         )
     }
@@ -983,6 +1069,7 @@ final class VideoSessionManager: ObservableObject {
         playbackTime: Double,
         bufferAheadSeconds: Double,
         indicatedBitrateMbps: Double?,
+        observedBitrateMbps: Double?,
         droppedFrames: Int?
     ) {
         guard playbackTime.isFinite, playbackTime >= 0 else { return }
@@ -991,6 +1078,7 @@ final class VideoSessionManager: ObservableObject {
             playbackTime: playbackTime,
             bufferAheadSeconds: bufferAheadSeconds,
             indicatedBitrateMbps: indicatedBitrateMbps,
+            observedBitrateMbps: observedBitrateMbps,
             droppedFrames: droppedFrames
         )
 
@@ -999,6 +1087,7 @@ final class VideoSessionManager: ObservableObject {
             if abs(last.playbackTime - point.playbackTime) < 0.0001,
                abs(last.bufferAheadSeconds - point.bufferAheadSeconds) < 0.0001,
                last.indicatedBitrateMbps == point.indicatedBitrateMbps,
+               last.observedBitrateMbps == point.observedBitrateMbps,
                last.droppedFrames == point.droppedFrames {
                 return
             }

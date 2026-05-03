@@ -32,53 +32,62 @@ struct GIFExportView: View {
                             .lineLimit(1)
                         Spacer()
                         Button("Choose Video…") { pickVideo() }
+                            .controlSize(LumaContentMetrics.toolControlSize)
                             .disabled(isExporting)
                     }
                 } header: {
                     Text("Source")
+                        .font(LumaContentMetrics.sectionHeader)
                 }
 
                 Section {
                     Slider(value: $fps, in: 4...60, step: 1) {
                         Text("FPS")
+                            .font(LumaContentMetrics.sliderTrackLabel)
                     } minimumValueLabel: {
-                        Text("4").font(.caption2)
+                        Text("4").font(LumaContentMetrics.sliderEndpoint)
                     } maximumValueLabel: {
-                        Text("60").font(.caption2)
+                        Text("60").font(LumaContentMetrics.sliderEndpoint)
                     }
                     .disabled(isExporting)
                     Text("Quality = motion smoothness (frames sampled per second). Higher FPS increases work and usually increases file size.")
-                        .font(.caption)
+                        .font(LumaContentMetrics.formHelp)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text("Quality")
+                        .font(LumaContentMetrics.sectionHeader)
                 }
 
                 Section {
                     Slider(value: $maxEdge, in: 320...2000, step: 80) {
                         Text("Resolution")
+                            .font(LumaContentMetrics.sliderTrackLabel)
                     } minimumValueLabel: {
-                        Text("320").font(.caption2)
+                        Text("320").font(LumaContentMetrics.sliderEndpoint)
                     } maximumValueLabel: {
-                        Text("2000").font(.caption2)
+                        Text("2000").font(LumaContentMetrics.sliderEndpoint)
                     }
                     .disabled(isExporting)
                     Text("Resolution = max pixels on the longest edge (aspect ratio preserved).")
-                        .font(.caption)
+                        .font(LumaContentMetrics.formHelp)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text("Resolution")
+                        .font(LumaContentMetrics.sectionHeader)
                 }
 
                 if let estimate = expectedOutputEstimate {
-                    Section("Expected Output Size") {
+                    Section {
                         estimateRow("Duration", value: String(format: "%.1f s", estimate.durationSeconds))
                         estimateRow("Resolution", value: "\(Int(estimate.width)) × \(Int(estimate.height)) px")
                         estimateRow("Frames", value: "~\(estimate.frameCount)")
                         estimateRow("Expected size", value: "~\(readableBytes(estimate.estimatedBytes))")
                         Text("Estimate only — final size depends on visual complexity, color changes, and motion.")
-                            .font(.caption)
+                            .font(LumaContentMetrics.formHelp)
                             .foregroundStyle(.secondary)
+                    } header: {
+                        Text("Expected Output Size")
+                            .font(LumaContentMetrics.sectionHeader)
                     }
                 }
 
@@ -89,8 +98,10 @@ struct GIFExportView: View {
                             exportTask = Task { await exportGIF() }
                         } label: {
                             Text("Export GIF…")
+                                .font(.headline)
                                 .frame(maxWidth: .infinity)
                         }
+                        .controlSize(LumaContentMetrics.toolControlSize)
                         .disabled(sourceURL == nil || isExporting)
 
                         if isExporting {
@@ -98,14 +109,17 @@ struct GIFExportView: View {
                                 exportTask?.cancel()
                             }
                             .buttonStyle(.bordered)
+                            .controlSize(LumaContentMetrics.toolControlSize)
                         }
                     }
 
                     if isExporting {
                         ProgressView(value: exportProgress, total: 1.0) {
                             Text("Converting to GIF…")
+                                .font(LumaContentMetrics.formBody)
                         } currentValueLabel: {
                             Text("\(Int((exportProgress * 100).rounded()))%")
+                                .font(LumaContentMetrics.sliderEndpoint)
                                 .monospacedDigit()
                         }
                         .progressViewStyle(.linear)
@@ -113,18 +127,21 @@ struct GIFExportView: View {
                 }
 
                 if let exportInfo {
-                    Section("Last Export Size") {
+                    Section {
                         Text(exportInfo)
-                            .font(.body)
+                            .font(LumaContentMetrics.formBody)
+                    } header: {
+                        Text("Last Export Size")
+                            .font(LumaContentMetrics.sectionHeader)
                     }
                 }
             }
             .formStyle(.grouped)
-            .font(.title3)
+            .font(LumaContentMetrics.formBody)
 
             if let inlineError {
                 Text(inlineError)
-                    .font(.caption)
+                    .font(LumaContentMetrics.formHelp)
                     .foregroundStyle(.red)
                     .padding(.horizontal)
                     .padding(.bottom, 8)
@@ -144,7 +161,7 @@ struct GIFExportView: View {
                     Label("Home", systemImage: "chevron.backward")
                 }
                 .buttonStyle(.bordered)
-                .controlSize(.large)
+                .controlSize(LumaContentMetrics.toolControlSize)
                 .disabled(isExporting)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
@@ -163,7 +180,7 @@ struct GIFExportView: View {
 
     private func pickVideo() {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.movie, .mpeg4Movie, .quickTimeMovie, .avi]
+        panel.allowedContentTypes = SupportedVideoImporterTypes.openPanelVideoTypes
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
@@ -281,10 +298,11 @@ struct GIFExportView: View {
     private func estimateRow(_ label: String, value: String) -> some View {
         HStack {
             Text(label)
+                .font(LumaContentMetrics.rowLabel)
                 .foregroundStyle(.secondary)
             Spacer()
             Text(value)
-                .monospacedDigit()
+                .font(LumaContentMetrics.rowValue)
         }
     }
 

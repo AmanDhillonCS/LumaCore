@@ -1,5 +1,4 @@
 import SwiftUI
-import AVFoundation
 import AppKit
 import UniformTypeIdentifiers
 
@@ -34,10 +33,9 @@ struct InspectorPlaceholderView: View {
             VStack(alignment: .leading, spacing: 14) {
                 headerRow
                 metadataCard
-                playbackCard
-                chaptersCard
-                markersCard
                 tracksCard
+                markersCard
+                chaptersCard
 
                 if let errorMessage = session.errorMessage {
                     HStack {
@@ -79,50 +77,46 @@ struct InspectorPlaceholderView: View {
     }
 
     private var metadataCard: some View {
-        InspectorCard(title: "Media") {
-            InspectorRow(label: "File", value: session.fileInfo?.fileName ?? "No file loaded")
-            InspectorRow(label: "Asset Loaded", value: session.asset == nil ? "No" : "Yes")
+        InspectorCard(title: "Session") {
+            sessionSourceBlock
             InspectorRow(label: "Duration", value: session.fileInfo?.durationText ?? "—")
             InspectorRow(label: "Resolution", value: session.fileInfo?.resolutionText ?? "—")
             InspectorRow(label: "Codec", value: session.fileInfo?.codecText ?? "—")
             InspectorRow(label: "FPS", value: session.fileInfo?.fpsText ?? "—")
+            if session.player != nil {
+                Text("Buffer, bitrate, and dropped-frame charts are under the player. Use layer toggles there.")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 4)
+            }
         }
     }
 
-    private var playbackCard: some View {
-        InspectorCard(title: "Playback") {
-            if let diag = session.playbackDiagnostics {
-                InspectorRow(label: "Item status", value: diag.itemStatusDescription)
-                if let failure = diag.failureDescription {
-                    InspectorRow(label: "Item error", value: failure, valueColor: .red)
+    @ViewBuilder
+    private var sessionSourceBlock: some View {
+        if let u = session.selectedVideoURL {
+            if ["http", "https"].contains(u.scheme?.lowercased() ?? "") {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Source")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text("Stream")
+                        .font(.caption.weight(.semibold))
+                    Text(u.absoluteString)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                        .lineLimit(5)
                 }
-                InspectorRow(label: "Likely to keep up", value: diag.isPlaybackLikelyToKeepUp ? "Yes" : "No")
-                InspectorRow(label: "Buffer empty", value: diag.isPlaybackBufferEmpty ? "Yes" : "No")
-                InspectorRow(label: "Buffered ahead", value: String(format: "%.1f s", diag.bufferAheadSeconds), monospaced: true)
-                if let dropped = diag.droppedVideoFrames {
-                    InspectorRow(label: "Dropped frames", value: "\(dropped)", monospaced: true)
-                }
-                if let mbps = diag.indicatedBitrateMbps, mbps.isFinite, mbps > 0 {
-                    InspectorRow(label: "Indicated bitrate", value: String(format: "%.2f Mbps", mbps), monospaced: true)
-                }
-                BufferedRangesBar(
-                    duration: session.duration,
-                    currentTime: session.currentTime,
-                    ranges: diag.bufferedRanges
-                )
-                .padding(.top, 2)
-
-                PerformanceTimelineChartView(
-                    points: session.performanceTimeline,
-                    currentTime: session.currentTime,
-                    duration: session.duration
-                )
-                .padding(.top, 4)
             } else {
-                Text("Load a video to see live playback diagnostics.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                InspectorRow(
+                    label: "File",
+                    value: session.fileInfo?.fileName ?? u.lastPathComponent
+                )
             }
+        } else {
+            InspectorRow(label: "Source", value: "Nothing loaded")
         }
     }
 

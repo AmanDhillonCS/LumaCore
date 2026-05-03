@@ -2,6 +2,8 @@ import SwiftUI
 import AppKit
 
 struct ContentView: View {
+    let onHome: () -> Void
+
     @EnvironmentObject private var session: VideoSessionManager
     @AppStorage(AppPreferenceKey.inspectorPanelWidth) private var inspectorWidthRaw: Double = 360
     @State private var dragStartInspectorWidth: CGFloat?
@@ -17,11 +19,13 @@ struct ContentView: View {
     var body: some View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
+                AnalysisWorkspaceChrome(onHome: onHome, session: session)
+
                 Group {
                     if let player = session.player {
                         VideoPlayerContainerView(player: player)
                     } else {
-                        EmptyPlayerView(session: session)
+                        EmptyPlayerView()
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -29,6 +33,8 @@ struct ContentView: View {
                 PlaybackControlsView(session: session)
 
                 Divider()
+
+                AnalysisBottomChartsRail(session: session)
 
                 if !session.thumbnails.isEmpty {
                     ThumbnailStripView(
@@ -97,6 +103,6 @@ struct ContentView: View {
 }
 
 #Preview {
-    ContentView()
+    ContentView(onHome: {})
         .environmentObject(VideoSessionManager())
 }

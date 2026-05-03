@@ -79,4 +79,28 @@ struct LumaCoreTests {
         #expect(decoded.markers.count == 1)
         #expect(decoded.defaultMarkerKind == "note")
     }
+
+    @Test func autoChapterDetectorFindsLargeTransitions() {
+        let dark = Array(repeating: 0.05, count: 16)
+        let bright = Array(repeating: 0.95, count: 16)
+        let signatures = [dark, dark, bright, bright, dark]
+        let indices = AutoChapterDetection.detectChapterSampleIndices(
+            signatures: signatures,
+            threshold: 0.25,
+            minimumSpacingSamples: 1
+        )
+        #expect(indices == [2, 4])
+    }
+
+    @Test func autoChapterDetectorRespectsMinimumSpacing() {
+        let a = Array(repeating: 0.1, count: 16)
+        let b = Array(repeating: 0.9, count: 16)
+        let signatures = [a, b, a, b, a]
+        let indices = AutoChapterDetection.detectChapterSampleIndices(
+            signatures: signatures,
+            threshold: 0.2,
+            minimumSpacingSamples: 2
+        )
+        #expect(indices == [2, 4])
+    }
 }

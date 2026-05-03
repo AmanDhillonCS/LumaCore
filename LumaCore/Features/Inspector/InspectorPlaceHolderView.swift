@@ -125,6 +125,29 @@ struct InspectorPlaceholderView: View {
     private var markersCard: some View {
         InspectorCard(title: "Markers") {
             HStack {
+                Button {
+                    session.generateAutoChapters()
+                } label: {
+                    if session.isGeneratingAutoChapters {
+                        ProgressView()
+                            .controlSize(.small)
+                            .frame(width: 80)
+                    } else {
+                        Text("Auto Chapters")
+                            .frame(width: 80)
+                    }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(session.player == nil || session.isGeneratingAutoChapters)
+
+                Button("Clear Auto") {
+                    session.clearAutoChapters()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(session.player == nil || session.isGeneratingAutoChapters)
+
                 Spacer()
                 Menu("Export…") {
                     Button("Export JSON…") { exportMarkersJSON() }

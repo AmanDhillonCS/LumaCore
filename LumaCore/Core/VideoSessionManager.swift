@@ -28,6 +28,7 @@ final class VideoSessionManager: ObservableObject {
     @Published var errorMessage: String? = nil
     @Published var isScrubbing: Bool = false
     @Published private(set) var playbackDiagnostics: PlaybackDiagnosticsSnapshot?
+    @Published private(set) var isGeneratingAutoChapters: Bool = false
 
     private var diagnosticsCancellable: AnyCancellable?
     private var thumbnailRegenerationTask: Task<Void, Never>?
@@ -393,6 +394,74 @@ final class VideoSessionManager: ObservableObject {
         annotations = next
     }
 
+    func generateAutoChapters() {
+        guard let asset else {
+            errorMessage = "Load a video before generating chapters."
+            return
+        }
+        guard !isGeneratingAutoChapters else { return }
+
+        isGeneratingAutoChapters = true
+        errorMessage = nil
+
+        Task {
+            defer { isGeneratingAutoChapters = false }
+            do {
+                let durationTime = try await asset.load(.duration)
+                let totalSeconds = CMTimeGetSeconds(durationTime)
+                guard totalSeconds.isFinite, totalSeconds > 1 else {
+                    errorMessage = "Video is too short for chapter detection."
+                    return
+                }
+
+                let config = AutoChapterDetection.Configuration()
+                let sampleInterval = max(0.4, config.sampleIntervalSeconds)
+                let sampleCount = max(2, Int(ceil(totalSeconds / sampleInterval)) + 1)
+                let generator = AVAssetImageGenerator(asset: asset)
+                generator.appliesPreferredTrackTransform = true
+
+                var signatures: [[Double]] = []
+                signatures.reserveCapacity(sampleCount)
+
+                for sampleIndex in 0..<sampleCount {
+                    let second = min(Double(sampleIndex) * sampleInterval, max(0, totalSeconds - 0.001))
+                    let time = CMTime(seconds: second, preferredTimescale: 60_000)
+                    guard let cgImage = await generateCGImage(generator: generator, time: time) else { continue }
+                    signatures.append(frameSignature(from: cgImage))
+                }
+
+                guard signatures.count > 2 else {
+                    errorMessage = "Could not sample enough frames for chapter detection."
+                    return
+                }
+
+                let minSpacingSamples = Int(ceil(config.minimumChapterSpacingSeconds / sampleInterval))
+                let cutIndices = AutoChapterDetection.detectChapterSampleIndices(
+                    signatures: signatures,
+                    threshold: config.differenceThreshold,
+                    minimumSpacingSamples: max(1, minSpacingSamples)
+                )
+
+                let chapterTimes = cutIndices
+                    .prefix(config.maxChapters)
+                    .map { Double($0) * sampleInterval }
+                    .filter { $0 < totalSeconds }
+
+                applyAutoChapterMarkers(times: chapterTimes)
+                let count = chapterTimes.count
+                errorMessage = count == 0
+                    ? "No major scene changes found."
+                    : "Generated \(count) auto chapters."
+            } catch {
+                errorMessage = "Auto chapter generation failed: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    func clearAutoChapters() {
+        annotations.removeAll(where: isAutoChapterMarker)
+    }
+
     func setThumbnailFrameCount(_ count: Int) {
         let clamped = ThumbnailPreferences.clampedFrameCount(count)
         guard clamped != thumbnailFrameCount else { return }
@@ -552,6 +621,71 @@ final class VideoSessionManager: ObservableObject {
                 }
             }
         }
+    }
+
+    private func generateCGImage(
+        generator: AVAssetImageGenerator,
+        time: CMTime
+    ) async -> CGImage? {
+        await withCheckedContinuation { continuation in
+            generator.generateCGImageAsynchronously(for: time) { cgImage, _, _ in
+                continuation.resume(returning: cgImage)
+            }
+        }
+    }
+
+    private func frameSignature(from image: CGImage) -> [Double] {
+        let width = 16
+        let height = 16
+        let bytesPerPixel = 4
+        let bytesPerRow = width * bytesPerPixel
+        let bitsPerComponent = 8
+        var raw = [UInt8](repeating: 0, count: height * bytesPerRow)
+
+        guard let context = CGContext(
+            data: &raw,
+            width: width,
+            height: height,
+            bitsPerComponent: bitsPerComponent,
+            bytesPerRow: bytesPerRow,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else {
+            return []
+        }
+
+        context.interpolationQuality = .low
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+
+        var output: [Double] = []
+        output.reserveCapacity(width * height)
+        for px in stride(from: 0, to: raw.count, by: bytesPerPixel) {
+            let r = Double(raw[px]) / 255.0
+            let g = Double(raw[px + 1]) / 255.0
+            let b = Double(raw[px + 2]) / 255.0
+            // Luma-like signal, robust enough for scene-cut spikes.
+            output.append((0.299 * r) + (0.587 * g) + (0.114 * b))
+        }
+        return output
+    }
+
+    private func applyAutoChapterMarkers(times: [Double]) {
+        var next = annotations
+        next.removeAll(where: isAutoChapterMarker)
+        for (idx, second) in times.enumerated() {
+            let chapter = TimelineAnnotation(
+                timeSeconds: second,
+                label: "Scene \(idx + 1)",
+                kind: .cut
+            )
+            next.append(chapter)
+        }
+        next.sort { $0.timeSeconds < $1.timeSeconds }
+        annotations = next
+    }
+
+    private func isAutoChapterMarker(_ annotation: TimelineAnnotation) -> Bool {
+        annotation.kind == .cut && annotation.label.hasPrefix("Scene ")
     }
     
     private func extractLanguage(from track: AVAssetTrack) async -> String {

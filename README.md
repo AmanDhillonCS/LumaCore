@@ -46,4 +46,4 @@ The icon in `Assets.xcassets` is generated artwork (glow / “luma” motif on a
 
 ## License
 
-Add a `LICENSE` file when you decide how you want to share this project.
+This project is licensed under the Apache License 2.0 — see [`LICENSE`](LICENSE).

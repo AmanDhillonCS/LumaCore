@@ -8,6 +8,7 @@ struct GIFExportView: View {
 
     @State private var sourceURL: URL?
     @State private var isExporting = false
+    @State private var exportTask: Task<Void, Never>?
     @State private var exportProgress: Double = 0
     @State private var inlineError: String?
     @State private var exportInfo: String?
@@ -31,6 +32,7 @@ struct GIFExportView: View {
                             .lineLimit(1)
                         Spacer()
                         Button("Choose Video…") { pickVideo() }
+                            .disabled(isExporting)
                     }
                 } header: {
                     Text("Source")
@@ -44,6 +46,7 @@ struct GIFExportView: View {
                     } maximumValueLabel: {
                         Text("60").font(.caption2)
                     }
+                    .disabled(isExporting)
                     Text("Quality = motion smoothness (frames sampled per second). Higher FPS increases work and usually increases file size.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -59,6 +62,7 @@ struct GIFExportView: View {
                     } maximumValueLabel: {
                         Text("2000").font(.caption2)
                     }
+                    .disabled(isExporting)
                     Text("Resolution = max pixels on the longest edge (aspect ratio preserved).")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -79,13 +83,23 @@ struct GIFExportView: View {
                 }
 
                 Section {
-                    Button {
-                        Task { await exportGIF() }
-                    } label: {
-                        Text("Export GIF…")
-                            .frame(maxWidth: .infinity)
+                    HStack(spacing: 10) {
+                        Button {
+                            exportTask?.cancel()
+                            exportTask = Task { await exportGIF() }
+                        } label: {
+                            Text("Export GIF…")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .disabled(sourceURL == nil || isExporting)
+
+                        if isExporting {
+                            Button("Cancel") {
+                                exportTask?.cancel()
+                            }
+                            .buttonStyle(.bordered)
+                        }
                     }
-                    .disabled(sourceURL == nil || isExporting)
 
                     if isExporting {
                         ProgressView(value: exportProgress, total: 1.0) {
@@ -131,6 +145,7 @@ struct GIFExportView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
+                .disabled(isExporting)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                         .font(.system(size: 30, weight: .semibold))
@@ -174,6 +189,7 @@ struct GIFExportView: View {
         defer {
             isExporting = false
             exportProgress = 0
+            exportTask = nil
         }
 
         let access = src.startAccessingSecurityScopedResource()
@@ -206,7 +222,12 @@ struct GIFExportView: View {
             exportInfo =
                 "Saved \(out.lastPathComponent)\n\(readableBytes(bytes))\n\(report.exportedFrames) frames • \(String(format: "%.3f", report.delayPerFrameSeconds))s per frame\(capNote)\nResolution up to \(Int(maxEdge)) px • \(String(format: "%.0f", fps)) fps"
         } catch {
-            inlineError = error.localizedDescription
+            if error is CancellationError {
+                try? FileManager.default.removeItem(at: out)
+                inlineError = nil
+            } else {
+                inlineError = error.localizedDescription
+            }
         }
     }
 

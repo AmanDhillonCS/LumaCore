@@ -107,6 +107,9 @@ enum GIFExport {
         let halfStep = CMTime(seconds: step * 0.5, preferredTimescale: 60_000)
         generator.requestedTimeToleranceBefore = halfStep
         generator.requestedTimeToleranceAfter = halfStep
+        defer {
+            generator.cancelAllCGImageGeneration()
+        }
 
         let maxEdge = configuration.maxEdgePixels
 
@@ -132,13 +135,17 @@ enum GIFExport {
         CGImageDestinationSetProperties(dest, gifProps as CFDictionary)
 
         for index in 0..<exportedFrames {
+            try Task.checkCancellation()
             let t = min(Double(index) * step, durationSeconds - 0.0005)
             let time = CMTime(seconds: t, preferredTimescale: 60_000)
             let cgImage = try await image(at: time, generator: generator, maxEdge: maxEdge)
+            try Task.checkCancellation()
             try addFrame(cgImage, to: dest, delaySeconds: delay)
             let p = Double(index + 1) / Double(exportedFrames)
             onProgress?(p)
         }
+
+        try Task.checkCancellation()
 
         guard CGImageDestinationFinalize(dest) else {
             throw GIFExportError.finalizeFailed("ImageIO could not finalize the GIF (often due to memory pressure or an invalid output path).")
